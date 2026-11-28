@@ -54,3 +54,16 @@ test("CoinSpot MTF paper panel distinguishes an eligible entry from a blocked tr
   assert.match(app, /Trigger only/);
   assert.match(app, /Blocked by/);
 });
+
+
+test("CoinSpot MTF history panel documents the deployed five-minute UTC schedule", async () => {
+  const html = await readFile(resolve(root, "index.html"), "utf8");
+  const panelStart = html.indexOf('id="coinSpotMtfPanel"');
+  const panelEnd = html.indexOf('id="coinSpotMtfPaperPanel"', panelStart);
+  assert.ok(panelStart >= 0 && panelEnd > panelStart, "CoinSpot MTF history panel must exist");
+  const panel = html.slice(panelStart, panelEnd);
+  assert.match(panel, /up to four UTC days per five-minute MTF slot/);
+  assert.match(panel, /:05 through :55 UTC/);
+  assert.match(panel, /:00 is reserved for other scheduled engines/);
+  assert.doesNotMatch(panel, /15-minute Worker run|15-minute schedule/);
+});
