@@ -180,6 +180,8 @@
 - [ ] Verify the paper GET reports `CONSISTENT_PERSISTED_SNAPSHOT` when account and status keys match; report a missing status snapshot separately without resetting the account.
 - [ ] In an isolated fixture, remove the account key while retaining the status snapshot; verify GET and scheduled scans fail closed and never create a fresh AUD 100 account.
 - [ ] In an isolated fixture, make the status snapshot newer than the account; verify the scheduled scan fails closed and preserves both KV values.
+- [ ] In isolated fixtures, replace the authoritative account `updatedAt` with a parseable but non-canonical timestamp; verify GET and scheduled scans report the explicit ledger-clock error and preserve account, status and history KV bytes.
+- [ ] In isolated fixtures, replace status `updatedAt` or `lastScanAt` with parseable but non-canonical timestamps; verify GET reports `UNVERIFIABLE` and scheduled scans fail closed without changing history or ledger bytes.
 - [ ] In isolated fixtures, remove, corrupt, or replace status `updatedAt`/`lastScanAt` with parseable but non-canonical date strings; verify GET reports `UNVERIFIABLE`, scheduled scans fail closed, and both KV values remain unchanged.
 
 
