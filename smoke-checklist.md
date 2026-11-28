@@ -299,7 +299,9 @@
 ## CoinSpot MTF global-ledger operator isolation
 - [x] Confirm the scheduled MTF account is one deployment-wide ledger.
 - [x] Confirm Worker routes serving that ledger, shared MTF history/strategy and private CoinSpot read-only account data require a verified Access email matching `COINSPOT_MTF_OPERATOR_EMAIL`.
-- [ ] Verify missing or mismatched operator email receives HTTP 403 in production and the configured operator can read the paper ledger.
+- [x] CI exercises the real RS256 Access-JWT verification path on the global MTF ledger GET: owner-email JWT succeeds; valid non-owner and missing-email JWTs receive HTTP 403; wrong-audience and invalid-signature JWTs receive HTTP 401; denied requests do not write KV.
+- [x] Cloudflare API policy inspection (2026-11-29) confirms Worker and Pages Access applications allow only the configured owner email; no broad account-member policy is present. The Worker application currently has two equivalent owner-only allow policies.
+- [ ] Verify production browser Access login and authenticated `GET /api/crypto/coinspot/mtf-paper`; the automation run has no owner Access session token and must not create or retain one.
 - [x] Keep the Worker Access application policy limited to the same operator; do not use broad account-member access for the global ledger. Verified 2026-11-28: the broad Cloudflare account-member allow policy was replaced with an owner-email-only policy; the Pages Access application is also owner-email-only. Worker-level email comparison remains separately enforced.
 
 
