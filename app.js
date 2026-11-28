@@ -296,7 +296,9 @@ async function loadCoinSpotMtfPaper(runNow=false){
    :"Performance uses all retained closed trades. No synthetic equity-curve points are generated.")+feedbackLine;
 
   const when=a.lastScanAt?" · Last scan "+formatDateTime(a.lastScanAt,$("auTimezone")?.value||"Australia/Perth"):"";
-  $("coinSpotMtfPaperStatus").textContent=String(a.status||"WAITING").replaceAll("_"," ")+when+(a.lastError?" · "+a.lastError:"");
+  const ledgerSyncStatus=a.ledgerSyncConsistency?.status;
+  const ledgerSyncText=ledgerSyncStatus?" · Ledger KV "+String(ledgerSyncStatus).replaceAll("_"," "):"";
+  $("coinSpotMtfPaperStatus").textContent=String(a.status||"WAITING").replaceAll("_"," ")+when+ledgerSyncText+(a.lastError?" · "+a.lastError:"");
   $("mtfPaperPositionTitle").textContent=a.openPosition?"OPEN · "+a.openPosition.pair:"No open paper position";
   const markStatus=a.openPosition?String(a.openPosition.markStatus||"LEGACY_MARK_UNVERIFIED").replaceAll("_"," "):"";
   const lastMarkAt=a.openPosition?.lastMarkAt?" · last valid mark "+formatDateTime(a.openPosition.lastMarkAt,$("auTimezone")?.value||"Australia/Perth"):"";
