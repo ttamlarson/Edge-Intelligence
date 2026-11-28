@@ -462,3 +462,13 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Add integration regression tests for both GET and scheduled execution using parseable RFC-style timestamps that JavaScript `Date.parse` accepts but the canonical UTC clock policy rejects.
 - [x] Extend the operator smoke checklist to cover authoritative account clocks separately from status-snapshot clocks.
 - No market-data, signal, AI, fee, slippage, sizing, stop, daily-loss or live-trading safety setting was changed. Paper-only remains enforced.
+
+
+## 2026-11-29 — Signed Cloudflare Access JWT coverage for the CoinSpot MTF operator gate
+
+- [x] Extend the generated-RSA/JWK integration fixture to call the actual Worker GET /api/crypto/coinspot/mtf-paper route without injecting ctx.access.
+- [x] Verify a correctly signed owner-email JWT (case-insensitive comparison) can read the AUD 100 paper-only snapshot, while valid non-operator and missing-email JWTs receive HTTP 403.
+- [x] Verify wrong-audience and invalid-signature JWTs receive HTTP 401, oversized subjects fail closed, and read/denied requests do not mutate KV.
+- [x] Inspect Cloudflare Access application policies: Worker and Pages apps are owner-email-only; no broad account-member allow policy exists. The Worker app has two equivalent owner-only allow policies (one reusable).
+- [ ] Complete the production browser-session GET check during an authenticated owner session; no Access JWT is captured or persisted by automation.
+- No strategy thresholds, history, provider credentials, fees, slippage, sizing, stops, daily-loss limits, or live-trading safety flags were changed. Paper-only remains enforced.

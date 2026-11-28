@@ -150,25 +150,78 @@ test("manual scan candidates can never be called executable", async () => {
 });
 
 
-test("valid signed Cloudflare Access JWT is verified against the team JWK", async t => {
+test("valid signed Cloudflare Access JWT enforces the CoinSpot MTF operator gate", async t => {
   const oldFetch = globalThis.fetch;
   const pair = await webcrypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
   const jwk = await webcrypto.subtle.exportKey("jwk", pair.publicKey); jwk.kid = "test-key"; jwk.use = "sig"; jwk.alg = "RS256";
-  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), { headers: { "Content-Type": "application/json" } });
+  globalThis.fetch = async input => {
+    assert.equal(String(input), "https://team.cloudflareaccess.com/cdn-cgi/access/certs");
+    return new Response(JSON.stringify({ keys: [jwk] }), { headers: { "Content-Type": "application/json" } });
+  };
   t.after(() => { globalThis.fetch = oldFetch; });
+
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
   const header = encode({ alg: "RS256", kid: "test-key", typ: "JWT" });
-  const claims = encode({ iss: "https://team.cloudflareaccess.com", aud: ["test-aud"], sub: "verified-user", exp: Math.floor(Date.now() / 1000) + 300, nbf: Math.floor(Date.now() / 1000) - 1 });
-  const data = `${header}.${claims}`;
-  const signature = Buffer.from(await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(data))).toString("base64url");
-  const response = await worker.fetch(new Request("https://api.example.au/api/health", { headers: { "CF-Access-Jwt-Assertion": `${data}.${signature}` } }), { ...baseEnv(), CF_ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com", CF_ACCESS_AUD: "test-aud" });
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).status, "worker_responding");
-  const oversizedClaims = encode({ iss: "https://team.cloudflareaccess.com", aud: "test-aud", sub: "x".repeat(257), exp: Math.floor(Date.now() / 1000) + 300 });
-  const oversizedData = `${header}.${oversizedClaims}`;
-  const oversizedSignature = Buffer.from(await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(oversizedData))).toString("base64url");
-  const oversizedResponse = await worker.fetch(new Request("https://api.example.au/api/health", { headers: { "CF-Access-Jwt-Assertion": `${oversizedData}.${oversizedSignature}` } }), { ...baseEnv(), CF_ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com", CF_ACCESS_AUD: "test-aud" });
-  assert.equal(oversizedResponse.status, 401);
+  const claimsValue = {
+    iss: "https://team.cloudflareaccess.com",
+    aud: ["test-aud"],
+    sub: "verified-user",
+    email: "OPERATOR@example.com",
+    exp: Math.floor(Date.now() / 1000) + 300,
+    nbf: Math.floor(Date.now() / 1000) - 1
+  };
+  const signClaims = async (claims, signingKey = pair.privateKey) => {
+    const data = header + "." + encode(claims);
+    const signature = Buffer.from(await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", signingKey, new TextEncoder().encode(data))).toString("base64url");
+    return data + "." + signature;
+  };
+  const operatorToken = await signClaims(claimsValue);
+  const store = kv();
+  const env = {
+    ...baseEnv({ EDGE_KV: store.binding }),
+    CF_ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com",
+    CF_ACCESS_AUD: "test-aud"
+  };
+  const paperRequest = token => new Request("https://api.example.au/api/crypto/coinspot/mtf-paper", {
+    headers: { "CF-Access-Jwt-Assertion": token }
+  });
+
+  const health = await worker.fetch(new Request("https://api.example.au/api/health", {
+    headers: { "CF-Access-Jwt-Assertion": operatorToken }
+  }), env);
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).status, "worker_responding");
+
+  const operatorResponse = await worker.fetch(paperRequest(operatorToken), env);
+  assert.equal(operatorResponse.status, 200);
+  const paper = await operatorResponse.json();
+  assert.equal(paper.currency, "AUD");
+  assert.equal(paper.startingCapitalAud, 100);
+  assert.equal(paper.paperOnly, true);
+  assert.equal(paper.liveTradingEnabled, false);
+  assert.equal(store.values.size, 0, "a read-only ledger GET must not migrate or write KV");
+
+  const nonOperatorToken = await signClaims({ ...claimsValue, email: "another-user@example.com" });
+  const nonOperator = await worker.fetch(paperRequest(nonOperatorToken), env);
+  assert.equal(nonOperator.status, 403, "a valid Access JWT for another email must fail the operator gate");
+  assert.equal(store.values.size, 0);
+
+  const missingEmailClaims = { ...claimsValue };
+  delete missingEmailClaims.email;
+  const missingEmail = await worker.fetch(paperRequest(await signClaims(missingEmailClaims)), env);
+  assert.equal(missingEmail.status, 403, "a valid Access JWT without an email must fail the operator gate");
+  assert.equal(store.values.size, 0);
+
+  const wrongAudience = await worker.fetch(paperRequest(await signClaims({ ...claimsValue, aud: ["wrong-audience"] })), env);
+  assert.equal(wrongAudience.status, 401, "a JWT outside the configured audience must be rejected");
+
+  const wrongKey = await webcrypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const invalidSignature = await worker.fetch(paperRequest(await signClaims(claimsValue, wrongKey.privateKey)), env);
+  assert.equal(invalidSignature.status, 401, "a JWT signed by a key absent from the team JWK must be rejected");
+
+  const oversizedClaims = { ...claimsValue, sub: "x".repeat(257) };
+  const oversized = await worker.fetch(paperRequest(await signClaims(oversizedClaims)), env);
+  assert.equal(oversized.status, 401, "oversized Access subjects must be rejected");
 });
 
 test("AI response schema is validated and market price stays tied to the user-supplied quote", async t => {
