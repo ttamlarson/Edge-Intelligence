@@ -72,3 +72,28 @@ test("reports descriptive MTF paper-trade feedback by entry model and captured r
 });
 
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
+
+test("does not coerce malformed financial values or ambiguous close timestamps into performance", () => {
+  const account = {
+    ...base,
+    startingCapitalAud: "100",
+    equityAud: "101",
+    realizedPnlAud: "1",
+    unrealizedPnlAud: [2],
+    closedTrades: [
+      { closedAt: now, pnlAud: true, entryFeeAud: [0.1], exitFeeAud: "0.1" },
+      { closedAt: "2026-11-26T07:00:00", pnlAud: 100, entryFeeAud: 0.1, exitFeeAud: 0.1 }
+    ]
+  };
+  const p = calculateMtfPaperPerformance(account, now);
+  assert.equal(p.startingCapitalAud, 0);
+  assert.equal(p.equityAud, 0);
+  assert.equal(p.realizedPnlAud, 0);
+  assert.equal(p.unrealizedPnlAud, 0);
+  assert.equal(p.netPnlAud, 0);
+  assert.equal(p.returnPct, null);
+  assert.equal(p.closedTrades, 0);
+  assert.equal(p.feesPaidAud, 0);
+  assert.equal(p.winRatePct, null);
+  assert.equal(p.profitFactor, null);
+});
