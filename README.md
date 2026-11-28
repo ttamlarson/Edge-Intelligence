@@ -295,3 +295,8 @@ Version-2 paper positions and closed trades must use the canonical `<coin>-<sign
 ### CoinSpot MTF malformed-history fail-closed handling — 28 November 2026
 
 Completed-order normalization now rejects a BTC/AUD or ETH/AUD response when any row for the requested pair has a missing/invalid timestamp, price, amount or total, or when a row lacks its market identity. A mixed response is not silently reduced to the valid subset: the date remains pending, no daily/four-hour candles are written, and the paper runner blocks new entries and AI review for that scan. Fresh quote-driven protective management for any existing paper position remains available. Fee/slippage, sizing, stops, loss limits and live-trading safety flags are unchanged.
+
+
+### CoinSpot MTF trailing-stop candle boundary — 29 November 2026
+
+The paper ledger advances a position's trailing-stop high-water mark only from a fully completed four-hour candle whose UTC start timestamp is at or after the position's `openedAt`. A candle that straddles entry is excluded because its close can include price action from before the position existed. Fresh executable bid quotes may still trigger an existing protective stop; they do not advance the trailing high-water mark. Fees, slippage, sizing, stop distances, loss limits and paper-only execution are unchanged.
