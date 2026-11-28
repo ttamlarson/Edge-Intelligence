@@ -1543,7 +1543,12 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
     }
     account = createMtfPaperAccount(nowIso);
   } else {
-    try { account = JSON.parse(stored); validateMtfPaperAccount(account); }
+    try { account = JSON.parse(stored); }
+    catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
+    if (account && typeof account === "object" && !Array.isArray(account) && !isCanonicalCoinSpotIso(account.updatedAt)) {
+      throw new HttpError(409, "CoinSpot MTF paper ledger updatedAt is missing or non-canonical UTC ISO-8601; no history or ledger writes were attempted.");
+    }
+    try { validateMtfPaperAccount(account); }
     catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
     const existingStatus = await env.EDGE_KV.get(statusKey);
     if (existingStatus !== null && existingStatus !== undefined) {
@@ -1784,7 +1789,12 @@ async function getCoinSpotMtfPaper(env) {
   }
   let account = createMtfPaperAccount();
   if (!accountMissing) {
-    try { account = JSON.parse(stored); validateMtfPaperAccount(account); }
+    try { account = JSON.parse(stored); }
+    catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
+    if (account && typeof account === "object" && !Array.isArray(account) && !isCanonicalCoinSpotIso(account.updatedAt)) {
+      throw new HttpError(409, "CoinSpot MTF paper ledger updatedAt is missing or non-canonical UTC ISO-8601; existing data was preserved.");
+    }
+    try { validateMtfPaperAccount(account); }
     catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
   }
   if (statusMissing) {
