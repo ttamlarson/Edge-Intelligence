@@ -472,3 +472,11 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Inspect Cloudflare Access application policies: Worker and Pages apps are owner-email-only; no broad account-member allow policy exists. The Worker app has two equivalent owner-only allow policies (one reusable).
 - [ ] Complete the production browser-session GET check during an authenticated owner session; no Access JWT is captured or persisted by automation.
 - No strategy thresholds, history, provider credentials, fees, slippage, sizing, stops, daily-loss limits, or live-trading safety flags were changed. Paper-only remains enforced.
+
+
+## 2026-11-29 — Exclude four-hour candles that straddle MTF paper entry
+
+- [x] Tighten trailing-stop high-water updates so only a completed four-hour candle with its UTC start boundary at or after the position's `openedAt` can advance the high-water mark.
+- [x] Add a regression test proving a candle that starts before entry and closes after entry is ignored, while the next fully post-entry candle can update the trailing stop.
+- [x] Document the candle-boundary rule and add production smoke checks for protective-stop independence.
+- No entry thresholds, AI gates, historical-data rules, fees, slippage, position sizing, stop distances, daily-loss limits or live-trading safety flags were changed. Paper-only remains enforced.
