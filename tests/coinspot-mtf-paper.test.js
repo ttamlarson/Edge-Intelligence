@@ -82,6 +82,41 @@ test("unverified history cannot tighten a trailing stop but a fresh executable s
  assert.equal(closed.liveTradingEnabled,false);
 });
 
+test("a four-hour candle spanning entry cannot tighten the trailing stop", () => {
+ const opened = processMtfPaperAccount(createMtfPaperAccount(now), {
+  markets: [candidate("BTC", "2026-11-25T04:00:00.000Z", 100000, "DONCHIAN_BREAKOUT", "2026-11-25T09:00:00.000Z")],
+  now: "2026-11-25T09:00:00.000Z"
+ });
+ assert.ok(opened.openPosition);
+ const initialHighest = opened.openPosition.highestPrice;
+ const initialTrailingStop = opened.openPosition.trailingStop;
+
+ const spanningCandle = candidate(
+  "BTC", opened.openPosition.signalAt, 104000, "DONCHIAN_BREAKOUT", "2026-11-25T12:15:00.000Z"
+ );
+ spanningCandle.history = validatedHistory("2026-11-25T08:00:00.000Z", 120000);
+ const afterSpanningCandle = processMtfPaperAccount(opened, {
+  markets: [spanningCandle], now: "2026-11-25T12:15:00.000Z"
+ });
+ assert.ok(afterSpanningCandle.openPosition);
+ assert.equal(afterSpanningCandle.openPosition.highestPrice, initialHighest);
+ assert.equal(afterSpanningCandle.openPosition.trailingStop, initialTrailingStop);
+
+ const postEntryCandle = candidate(
+  "BTC", opened.openPosition.signalAt, 104000, "DONCHIAN_BREAKOUT", "2026-11-25T16:15:00.000Z"
+ );
+ postEntryCandle.history = validatedHistory("2026-11-25T12:00:00.000Z", 105000);
+ const afterPostEntryCandle = processMtfPaperAccount(afterSpanningCandle, {
+  markets: [postEntryCandle], now: "2026-11-25T16:15:00.000Z"
+ });
+ assert.ok(afterPostEntryCandle.openPosition);
+ assert.equal(afterPostEntryCandle.openPosition.highestPrice, 105000);
+ assert.equal(afterPostEntryCandle.openPosition.trailingStop, 102000);
+ assert.equal(validateMtfPaperAccount(afterPostEntryCandle), true);
+ assert.equal(afterPostEntryCandle.paperOnly, true);
+ assert.equal(afterPostEntryCandle.liveTradingEnabled, false);
+});
+
 test("starts with AUD 100 and immutable paper-only safety flags",()=>{const a=createMtfPaperAccount(now);assert.equal(a.cashAud,100);assert.equal(a.paperOnly,true);assert.equal(a.liveTradingEnabled,false);assert.equal(validateMtfPaperAccount(a),true);});
 test("migrates legacy ledgers to an explicit paper-only marker and rejects a false marker",()=>{const legacy=createMtfPaperAccount(now);delete legacy.paperOnly;assert.equal(validateMtfPaperAccount(legacy),true);const migrated=processMtfPaperAccount(legacy,{markets:[],now});assert.equal(migrated.paperOnly,true);assert.equal(migrated.liveTradingEnabled,false);assert.throws(()=>processMtfPaperAccount({...migrated,paperOnly:false},{markets:[],now}),/failed validation/);});
 test("opens a single risk-sized simulated CoinSpot position and retains reserve",()=>{const a=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[candidate()],now});assert.ok(a.openPosition);assert.equal(a.openPosition.coin,"BTC");assert.ok(a.cashAud>=75);assert.ok(a.unrealizedPnlAud<0);assert.ok(a.equityAud<100);assert.ok(a.dailyLossAud>0);assert.equal(a.liveTradingEnabled,false);});

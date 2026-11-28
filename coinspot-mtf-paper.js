@@ -545,9 +545,10 @@ export function processMtfPaperAccount(account, {markets=[], now=new Date().toIS
     if (validPaperExitQuote(m, now)) {
       p.lastMarkAt = now;
       p.markStatus = "CURRENT";
-      // The trailing-stop high-water mark advances only on a completed four-hour
-      // close that occurred after this position was opened. Intrabar quotes still
-      // trigger an existing stop, but cannot tighten it using an unfinished candle.
+      // Only a completed candle whose open boundary is at or after entry may
+      // advance the high-water mark. A candle spanning entry contains pre-entry
+      // price action even though its close occurs after entry. Intrabar quotes
+      // still trigger an existing stop but never tighten it.
       const history = m?.history;
       const completedFourHourClose = Number(history?.lastCompletedFourHourClose);
       const completedFourHourAt = Date.parse(history?.lastCompletedFourHourAt || "");
@@ -557,7 +558,7 @@ export function processMtfPaperAccount(account, {markets=[], now=new Date().toIS
           validTimestamp(history?.lastCompletedFourHourAt) &&
           Number.isFinite(completedFourHourClose) && completedFourHourClose > 0 &&
           Number.isFinite(completedFourHourAt) && Number.isFinite(openedAt) &&
-          completedFourHourCloseAt > openedAt && completedFourHourCloseAt <= Date.parse(now)) {
+          completedFourHourAt >= openedAt && completedFourHourCloseAt <= Date.parse(now)) {
         p.highestPrice = Math.max(p.highestPrice, completedFourHourClose);
         p.trailingStop = Math.max(p.trailingStop,
           p.highestPrice - MTF_PAPER_CONFIG.trailingStopAtr * p.atr);
