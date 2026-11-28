@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CoinSpotExecutionCoordinator } from "../coinspot-execution-coordinator.js";
+import worker from "../index.js";
 
 function makeCoordinator() {
   const data = new Map();
@@ -26,7 +27,7 @@ function makeCoordinator() {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body)
   }));
-  return { call, callInternal, coordinator };
+  return { call, callInternal, coordinator, data };
 }
 
 test("coordinator rejects unauthenticated requests and non-POST methods", async () => {
@@ -35,26 +36,6 @@ test("coordinator rejects unauthenticated requests and non-POST methods", async 
   assert.equal(denied.status, 403);
   const method = await coordinator.fetch(new Request("https://do.internal/nonce"));
   assert.equal(method.status, 405);
-});
-
-test("nonce allocation is strictly monotonic", async () => {
-  const { call } = makeCoordinator();
-  const a = await (await call("/nonce")).json();
-  const b = await (await call("/nonce")).json();
-  assert.ok(Number.isSafeInteger(a.nonce));
-  assert.ok(b.nonce > a.nonce, "each allocation must exceed the previous nonce");
-});
-
-test("idempotency reservations replay safely and reject key reuse with changed intent", async () => {
-  const { call } = makeCoordinator();
-  const intent = { side: "BUY", coin: "BTC", amount: 0.0001, rate: 100000 };
-  const first = await (await call("/idempotency/reserve", { key: "order-001", intent })).json();
-  assert.equal(first.duplicate, false);
-  assert.equal(first.record.state, "RESERVED");
-  const replay = await (await call("/idempotency/reserve", { key: "order-001", intent })).json();
-  assert.equal(replay.duplicate, true);
-  const conflict = await call("/idempotency/reserve", { key: "order-001", intent: { ...intent, rate: 99000 } });
-  assert.equal(conflict.status, 409);
 });
 
 test("paper sync lease serializes global history/ledger writes and only its owner can release", async () => {
@@ -120,13 +101,38 @@ test("paper sync lease remains exclusive beyond the provider retry envelope and 
   }
 });
 
-test("idempotency state transitions are explicit and terminal conflicts fail closed", async () => {
-  const { call } = makeCoordinator();
-  await call("/idempotency/reserve", { key: "order-002", intent: { side: "SELL", coin: "ETH", amount: 0.01, rate: 3000 } });
-  const completed = await (await call("/idempotency/complete", { key: "order-002", state: "ACKNOWLEDGED" })).json();
-  assert.equal(completed.record.state, "ACKNOWLEDGED");
-  const conflict = await call("/idempotency/complete", { key: "order-002", state: "REJECTED" });
-  assert.equal(conflict.status, 409);
-  const missing = await call("/idempotency/complete", { key: "missing", state: "UNKNOWN" });
-  assert.equal(missing.status, 404);
+test("coordinator exposes no nonce or order-intent idempotency endpoints", async () => {
+  const { call, data } = makeCoordinator();
+  for (const path of ["/nonce", "/idempotency/reserve", "/idempotency/complete"]) {
+    const response = await call(path, { key: "paper-only-test", intent: { side: "BUY", coin: "BTC", amount: 1, rate: 100000 } });
+    assert.equal(response.status, 404);
+  }
+  assert.equal(data.size, 0, "unsupported execution paths must not mutate coordinator storage");
+});
+
+test("public Worker does not expose nonce or order-intent coordinator routes", async () => {
+  let coordinatorCalls = 0;
+  const env = {
+    FRONTEND_ORIGINS: "",
+    WRITE_LIMITER: { limit: async () => ({ success: true }) },
+    EDGE_COORDINATOR_TOKEN: "test-token",
+    COINSPOT_EXECUTION_COORDINATOR: {
+      idFromName: () => { coordinatorCalls++; return "unexpected"; },
+      get: () => ({ fetch: async () => { coordinatorCalls++; return new Response("{}", { status: 200 }); } })
+    }
+  };
+  const ctx = { access: { getIdentity: async () => ({ id: "paper-test-user", email: "paper-test@example.com" }) } };
+  for (const path of [
+    "/api/crypto/coinspot/execution/nonce",
+    "/api/crypto/coinspot/execution/idempotency/reserve",
+    "/api/crypto/coinspot/execution/idempotency/complete"
+  ]) {
+    const response = await worker.fetch(new Request("https://edge.test" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "paper-only-test", intent: { side: "BUY", coin: "BTC", amount: 1, rate: 100000 } })
+    }), env, ctx);
+    assert.equal(response.status, 404);
+  }
+  assert.equal(coordinatorCalls, 0, "the public Worker must not proxy order-intent coordination");
 });
