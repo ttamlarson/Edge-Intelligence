@@ -1756,7 +1756,8 @@ function coinSpotMtfLedgerSyncConsistency(account, snapshot) {
   const statusMs = Date.parse(statusUpdatedAt || "");
   const lastScanMs = Date.parse(statusLastScanAt || "");
   let status = "UNVERIFIABLE";
-  if ([accountMs, statusMs, lastScanMs].every(Number.isFinite)) {
+  if ([accountUpdatedAt, statusUpdatedAt, statusLastScanAt].every(isCanonicalCoinSpotIso) &&
+      [accountMs, statusMs, lastScanMs].every(Number.isFinite)) {
     if (statusMs > accountMs || lastScanMs > accountMs) {
       status = "STATUS_SNAPSHOT_AHEAD_OF_LEDGER";
     } else if (statusMs < accountMs || lastScanMs < accountMs) {
