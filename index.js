@@ -1294,8 +1294,8 @@ async function reviewCoinSpotMtfCandidate(env, market, now = new Date().toISOStr
   const blocked = (status, summary) => ({
     status, summary, riskFlags: [], advisoryOnly: true, liveTradingEnabled: false
   });
-  if (!env.OPENAI_API_KEY) return blocked("AI_REVIEW_NOT_CONFIGURED", "AI review is unavailable; new paper entries fail closed.");
   if (market?.signal?.status !== "BUY_CANDIDATE_PAPER_ONLY") return null;
+  if (!env.OPENAI_API_KEY) return blocked("AI_REVIEW_NOT_CONFIGURED", "AI review is unavailable; new paper entries fail closed.");
 
   const signal = market.signal;
   const nowMs = Date.parse(now);
