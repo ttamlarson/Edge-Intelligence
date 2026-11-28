@@ -464,3 +464,28 @@ test("CoinSpot MTF scan fails closed when status is ahead of the persisted accou
   assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
   assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
 });
+
+test("CoinSpot MTF scan fails closed when status snapshot timestamps are unverifiable", async () => {
+  for (const invalidField of ["updatedAt", "lastScanAt"]) {
+    const store = kv();
+    const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+    const accountBytes = JSON.stringify(account);
+    const snapshot = {
+      ...account,
+      lastScanAt: account.updatedAt,
+      status: "COLLECTING_LIVE_DAY",
+      markets: []
+    };
+    snapshot[invalidField] = "not-a-valid-timestamp";
+    const statusBytes = JSON.stringify(snapshot);
+    store.values.set("coinspot-mtf-paper-global-v1", accountBytes);
+    store.values.set("coinspot-mtf-paper-status-global-v1", statusBytes);
+
+    await assert.rejects(
+      __test.runCoinSpotMtfPaper({ EDGE_KV: store.binding }, "2026-11-28T14:10:00.000Z", 1),
+      /status snapshot timestamps cannot be reconciled.*no history or ledger writes were attempted/
+    );
+    assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
+    assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
+  }
+});
