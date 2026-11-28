@@ -580,3 +580,41 @@ test("CoinSpot MTF GET reports a specific error for a non-canonical authoritativ
   assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
   assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
 });
+
+
+test("CoinSpot MTF AI review is limited to deterministic candidates and cannot create signals", async () => {
+  const now = "2026-11-28T14:00:00.000Z";
+  const noCandidate = {
+    coin: "BTC",
+    pair: "BTC/AUD",
+    signal: { status: "NO_TRADE" }
+  };
+
+  // A market with no deterministic candidate does not need AI configuration
+  // and must not be presented as having an AI review failure.
+  assert.equal(await __test.reviewCoinSpotMtfCandidate({}, noCandidate, now), null);
+
+  // Even a nominal LOW_CONCERN review cannot manufacture a deterministic
+  // entry signal for a market that failed its own strategy gates.
+  const injectedReview = { status: "AI_REVIEW_COMPLETE", assessment: "LOW_CONCERN" };
+  const nonCandidate = __test.applyCoinSpotMtfAiGate(
+    [noCandidate],
+    [{ coin: "BTC", review: injectedReview }]
+  );
+  assert.equal(nonCandidate.markets[0].signal.status, "NO_TRADE");
+  assert.equal(nonCandidate.gates.BTC, "NOT_REQUIRED");
+
+  // A real deterministic candidate still fails closed when AI review is
+  // unavailable; the AI layer cannot silently approve or bypass the gate.
+  const candidate = {
+    ...noCandidate,
+    signal: { status: "BUY_CANDIDATE_PAPER_ONLY" }
+  };
+  const missingKeyReview = await __test.reviewCoinSpotMtfCandidate({}, candidate, now);
+  assert.equal(missingKeyReview.status, "AI_REVIEW_NOT_CONFIGURED");
+  const blocked = __test.applyCoinSpotMtfAiGate([candidate], [
+    { coin: "BTC", review: missingKeyReview }
+  ]);
+  assert.equal(blocked.markets[0].signal.status, "AI_REVIEW_BLOCKED");
+  assert.equal(blocked.gates.BTC, "AI_BLOCKED");
+});
