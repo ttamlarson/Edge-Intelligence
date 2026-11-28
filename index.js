@@ -1554,6 +1554,9 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
         throw new HttpError(409, "CoinSpot MTF paper status snapshot is invalid; existing ledger was preserved.");
       }
       const consistency = coinSpotMtfLedgerSyncConsistency(account, statusSnapshot);
+      if (consistency.status === "UNVERIFIABLE") {
+        throw new HttpError(409, "CoinSpot MTF paper status snapshot timestamps cannot be reconciled with the persisted ledger; no history or ledger writes were attempted.");
+      }
       if (["STATUS_SNAPSHOT_AHEAD_OF_LEDGER", "LEDGER_CONTENT_MISMATCH"].includes(consistency.status)) {
         throw new HttpError(409, "CoinSpot MTF status snapshot is newer than or inconsistent with the persisted ledger; no history or ledger writes were attempted.");
       }
