@@ -1536,10 +1536,28 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   const statusKey = "coinspot-mtf-paper-status-global-v1";
   let account;
   const stored = await env.EDGE_KV.get(accountKey);
-  if (!stored) account = createMtfPaperAccount(nowIso);
-  else {
+  if (stored === null || stored === undefined) {
+    const existingStatus = await env.EDGE_KV.get(statusKey);
+    if (existingStatus !== null && existingStatus !== undefined) {
+      throw new HttpError(409, "CoinSpot MTF paper ledger key is missing while its status snapshot exists; no new starting balance was created.");
+    }
+    account = createMtfPaperAccount(nowIso);
+  } else {
     try { account = JSON.parse(stored); validateMtfPaperAccount(account); }
     catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
+    const existingStatus = await env.EDGE_KV.get(statusKey);
+    if (existingStatus !== null && existingStatus !== undefined) {
+      let statusSnapshot;
+      try { statusSnapshot = JSON.parse(existingStatus); }
+      catch { throw new HttpError(409, "CoinSpot MTF paper status snapshot is invalid; existing ledger was preserved."); }
+      if (!statusSnapshot || typeof statusSnapshot !== "object" || Array.isArray(statusSnapshot)) {
+        throw new HttpError(409, "CoinSpot MTF paper status snapshot is invalid; existing ledger was preserved.");
+      }
+      const consistency = coinSpotMtfLedgerSyncConsistency(account, statusSnapshot);
+      if (["STATUS_SNAPSHOT_AHEAD_OF_LEDGER", "LEDGER_CONTENT_MISMATCH"].includes(consistency.status)) {
+        throw new HttpError(409, "CoinSpot MTF status snapshot is newer than or inconsistent with the persisted ledger; no history or ledger writes were attempted.");
+      }
+    }
   }
   // Reject delayed/replayed cron events before they can rewind history cursors
   // or write a ledger snapshot older than the currently persisted account.
@@ -1727,21 +1745,76 @@ async function runCoinSpotMtfPaper(env, now = new Date(), backfillDays = 4) {
   return withCoinSpotMtfHistorySyncLock(env, () => runCoinSpotMtfPaperUnlocked(env, now, backfillDays));
 }
 
+function coinSpotMtfLedgerSyncConsistency(account, snapshot) {
+  const accountUpdatedAt = account?.updatedAt || null;
+  const statusUpdatedAt = snapshot?.updatedAt || null;
+  const statusLastScanAt = snapshot?.lastScanAt || null;
+  const accountMs = Date.parse(accountUpdatedAt || "");
+  const statusMs = Date.parse(statusUpdatedAt || "");
+  const lastScanMs = Date.parse(statusLastScanAt || "");
+  let status = "UNVERIFIABLE";
+  if ([accountMs, statusMs, lastScanMs].every(Number.isFinite)) {
+    if (statusMs > accountMs || lastScanMs > accountMs) {
+      status = "STATUS_SNAPSHOT_AHEAD_OF_LEDGER";
+    } else if (statusMs < accountMs || lastScanMs < accountMs) {
+      status = "STATUS_SNAPSHOT_BEHIND_LEDGER";
+    } else {
+      const fieldsMatch = Object.keys(account).every(key =>
+        JSON.stringify(snapshot[key]) === JSON.stringify(account[key]));
+      status = fieldsMatch ? "CONSISTENT_PERSISTED_SNAPSHOT" : "LEDGER_CONTENT_MISMATCH";
+    }
+  }
+  return { status, accountUpdatedAt, statusUpdatedAt, statusLastScanAt };
+}
+
 async function getCoinSpotMtfPaper(env) {
   if (!env.EDGE_KV) throw new HttpError(503, "Persistent CoinSpot paper storage is not configured.");
   const [stored, status] = await Promise.all([
     env.EDGE_KV.get("coinspot-mtf-paper-global-v1"),
     env.EDGE_KV.get("coinspot-mtf-paper-status-global-v1")
   ]);
+  const accountMissing = stored === null || stored === undefined;
+  const statusMissing = status === null || status === undefined;
+  if (accountMissing && !statusMissing) {
+    throw new HttpError(409, "CoinSpot MTF paper ledger key is missing while its status snapshot exists; no new starting balance was created.");
+  }
   let account = createMtfPaperAccount();
-  if (stored) {
+  if (!accountMissing) {
     try { account = JSON.parse(stored); validateMtfPaperAccount(account); }
     catch { throw new HttpError(409, "CoinSpot MTF paper ledger failed validation; existing data was preserved."); }
   }
-  if (!status) return { ...account, performance: calculateMtfPaperPerformance(account), status: "WAITING_FOR_FIRST_PAPER_SCAN", markets: [], liveTradingEnabled: false };
+  if (statusMissing) {
+    return {
+      ...account,
+      performance: calculateMtfPaperPerformance(account),
+      status: accountMissing ? "WAITING_FOR_FIRST_PAPER_SCAN" : "PAPER_STATUS_SNAPSHOT_MISSING",
+      markets: [],
+      lastScanAt: null,
+      ledgerSyncConsistency: {
+        status: accountMissing ? "WAITING_FOR_FIRST_SCAN" : "STATUS_SNAPSHOT_MISSING",
+        accountUpdatedAt: accountMissing ? null : account.updatedAt,
+        statusUpdatedAt: null,
+        statusLastScanAt: null
+      },
+      liveTradingEnabled: false
+    };
+  }
   let snapshot;
   try { snapshot = JSON.parse(status); } catch { throw new HttpError(502, "CoinSpot MTF paper status is invalid JSON."); }
-  return { ...snapshot, ...account, performance: calculateMtfPaperPerformance(account), markets: snapshot.markets || [], lastScanAt: snapshot.lastScanAt || null, status: snapshot.status || "PAPER_ENGINE_WAITING", liveTradingEnabled: false };
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    throw new HttpError(502, "CoinSpot MTF paper status is invalid JSON.");
+  }
+  const ledgerSyncConsistency = coinSpotMtfLedgerSyncConsistency(account, snapshot);
+  return {
+    ...snapshot,
+    ...account,
+    performance: calculateMtfPaperPerformance(account),
+    markets: Array.isArray(snapshot.markets) ? snapshot.markets : [],
+    lastScanAt: snapshot.lastScanAt || null,
+    ledgerSyncConsistency,
+    status: snapshot.status || "PAPER_ENGINE_WAITING",
+    liveTradingEnabled: false
+  };
 }
 
 function trimPartialFirstFourHourDays(candles) {
