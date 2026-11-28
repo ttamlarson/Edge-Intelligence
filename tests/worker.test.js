@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../index.js";
+import worker, { __test } from "../index.js";
 import { createAutoPaperAccount } from "../crypto-auto-paper.js";
+import { createMtfPaperAccount } from "../coinspot-mtf-paper.js";
 import { webcrypto } from "node:crypto";
 
 const ORIGIN = "https://edge.example.au";
@@ -374,4 +375,92 @@ test("automated crypto paper API refuses an explicit unsafe paper-only marker wi
  const response=await worker.fetch(new Request("https://api.example.au/api/crypto/auto-paper/account"),baseEnv({EDGE_KV:store.binding}),access("user-1"));
  assert.equal(response.status,409);
  assert.equal(store.values.get("crypto-auto-paper-global-v1"),before);
+});
+
+
+test("CoinSpot MTF GET verifies the persisted paper ledger and status snapshot", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const snapshot = { ...account, lastScanAt: account.updatedAt, status: "COLLECTING_LIVE_DAY", markets: [] };
+  store.values.set("coinspot-mtf-paper-global-v1", JSON.stringify(account));
+  store.values.set("coinspot-mtf-paper-status-global-v1", JSON.stringify(snapshot));
+
+  const result = await __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding });
+  assert.equal(result.ledgerSyncConsistency.status, "CONSISTENT_PERSISTED_SNAPSHOT");
+  assert.equal(result.ledgerSyncConsistency.accountUpdatedAt, account.updatedAt);
+  assert.equal(result.ledgerSyncConsistency.statusLastScanAt, account.updatedAt);
+  assert.equal(result.paperOnly, true);
+  assert.equal(result.liveTradingEnabled, false);
+});
+
+test("CoinSpot MTF GET reports a missing status snapshot without resetting an existing ledger", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const serialized = JSON.stringify(account);
+  store.values.set("coinspot-mtf-paper-global-v1", serialized);
+
+  const result = await __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding });
+  assert.equal(result.status, "PAPER_STATUS_SNAPSHOT_MISSING");
+  assert.equal(result.ledgerSyncConsistency.status, "STATUS_SNAPSHOT_MISSING");
+  assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), serialized);
+});
+
+test("CoinSpot MTF GET fails closed when the account key is missing but a status snapshot remains", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  store.values.set("coinspot-mtf-paper-status-global-v1", JSON.stringify({
+    ...account, lastScanAt: account.updatedAt, status: "COLLECTING_LIVE_DAY", markets: []
+  }));
+
+  await assert.rejects(
+    __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding }),
+    /ledger key is missing.*no new starting balance was created/
+  );
+  assert.equal(store.values.has("coinspot-mtf-paper-global-v1"), false);
+});
+
+test("CoinSpot MTF scheduled scan never recreates a missing account while its status snapshot exists", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const status = JSON.stringify({ ...account, lastScanAt: account.updatedAt, status: "COLLECTING_LIVE_DAY", markets: [] });
+  store.values.set("coinspot-mtf-paper-status-global-v1", status);
+
+  await assert.rejects(
+    __test.runCoinSpotMtfPaper({ EDGE_KV: store.binding }, "2026-11-28T14:05:00.000Z", 1),
+    /ledger key is missing.*no new starting balance was created/
+  );
+  assert.equal(store.values.has("coinspot-mtf-paper-global-v1"), false);
+  assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), status);
+});
+
+test("CoinSpot MTF ledger diagnostics identify a lagging status snapshot", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:10:00.000Z");
+  const older = createMtfPaperAccount("2026-11-28T14:05:00.000Z");
+  store.values.set("coinspot-mtf-paper-global-v1", JSON.stringify(account));
+  store.values.set("coinspot-mtf-paper-status-global-v1", JSON.stringify({
+    ...older, lastScanAt: older.updatedAt, status: "COLLECTING_LIVE_DAY", markets: []
+  }));
+
+  const result = await __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding });
+  assert.equal(result.ledgerSyncConsistency.status, "STATUS_SNAPSHOT_BEHIND_LEDGER");
+  assert.equal(result.ledgerSyncConsistency.accountUpdatedAt, account.updatedAt);
+  assert.equal(result.ledgerSyncConsistency.statusUpdatedAt, older.updatedAt);
+});
+
+test("CoinSpot MTF scan fails closed when status is ahead of the persisted account", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const newer = createMtfPaperAccount("2026-11-28T14:05:00.000Z");
+  const accountBytes = JSON.stringify(account);
+  const statusBytes = JSON.stringify({ ...newer, lastScanAt: newer.updatedAt, status: "COLLECTING_LIVE_DAY", markets: [] });
+  store.values.set("coinspot-mtf-paper-global-v1", accountBytes);
+  store.values.set("coinspot-mtf-paper-status-global-v1", statusBytes);
+
+  await assert.rejects(
+    __test.runCoinSpotMtfPaper({ EDGE_KV: store.binding }, "2026-11-28T14:10:00.000Z", 1),
+    /status snapshot is newer than or inconsistent with the persisted ledger/
+  );
+  assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
+  assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
 });
