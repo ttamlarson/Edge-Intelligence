@@ -465,6 +465,51 @@ test("CoinSpot MTF scan fails closed when status is ahead of the persisted accou
   assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
 });
 
+test("CoinSpot MTF scan rejects parseable but non-canonical status snapshot timestamps", async () => {
+  for (const invalidField of ["updatedAt", "lastScanAt"]) {
+    const store = kv();
+    const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+    const accountBytes = JSON.stringify(account);
+    const snapshot = {
+      ...account,
+      lastScanAt: account.updatedAt,
+      status: "COLLECTING_LIVE_DAY",
+      markets: []
+    };
+    // Date.parse accepts this legacy display form, but persisted scan clocks
+    // must use the exact canonical UTC ISO representation.
+    snapshot[invalidField] = new Date(Date.parse(account.updatedAt)).toUTCString();
+    const statusBytes = JSON.stringify(snapshot);
+    store.values.set("coinspot-mtf-paper-global-v1", accountBytes);
+    store.values.set("coinspot-mtf-paper-status-global-v1", statusBytes);
+
+    await assert.rejects(
+      __test.runCoinSpotMtfPaper({ EDGE_KV: store.binding }, "2026-11-28T14:10:00.000Z", 1),
+      /status snapshot timestamps cannot be reconciled.*no history or ledger writes were attempted/
+    );
+    assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
+    assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
+  }
+});
+
+test("CoinSpot MTF GET reports parseable non-canonical scan clocks as unverifiable", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const snapshot = {
+    ...account,
+    lastScanAt: new Date(Date.parse(account.updatedAt)).toUTCString(),
+    status: "COLLECTING_LIVE_DAY",
+    markets: []
+  };
+  store.values.set("coinspot-mtf-paper-global-v1", JSON.stringify(account));
+  store.values.set("coinspot-mtf-paper-status-global-v1", JSON.stringify(snapshot));
+
+  const result = await __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding });
+  assert.equal(result.ledgerSyncConsistency.status, "UNVERIFIABLE");
+  assert.equal(result.ledgerSyncConsistency.statusLastScanAt, snapshot.lastScanAt);
+  assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), JSON.stringify(account));
+});
+
 test("CoinSpot MTF scan fails closed when status snapshot timestamps are unverifiable", async () => {
   for (const invalidField of ["updatedAt", "lastScanAt"]) {
     const store = kv();
