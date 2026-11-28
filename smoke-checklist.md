@@ -316,3 +316,6 @@
 - [ ] Confirm the next completed four-hour candle whose start is at or after `openedAt` may advance the high-water mark and trailing stop.
 - [ ] Confirm a fresh executable bid can still trigger the existing protective stop independently of trailing-stop high-water updates, including when the spread is wider than the entry ceiling.
 - [ ] Confirm the ledger remains AUD paper-only, live trading disabled, and risk/fee/slippage controls unchanged.
+
+
+- [ ] Verify the CoinSpot MTF history panel describes the deployed five-minute UTC slots (:05 through :55) and reserves :00; no stale 15-minute MTF cadence text should remain.
