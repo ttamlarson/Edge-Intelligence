@@ -480,3 +480,11 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Add a regression test proving a candle that starts before entry and closes after entry is ignored, while the next fully post-entry candle can update the trailing stop.
 - [x] Document the candle-boundary rule and add production smoke checks for protective-stop independence.
 - No entry thresholds, AI gates, historical-data rules, fees, slippage, position sizing, stop distances, daily-loss limits or live-trading safety flags were changed. Paper-only remains enforced.
+
+
+## 2026-11-29 — Align CoinSpot MTF dashboard schedule copy
+
+- [x] Replace the stale 15-minute history-panel cadence with the deployed five-minute MTF slots (:05 through :55 UTC); :00 remains reserved for other scheduled engines.
+- [x] Add an interface regression test that scopes the assertion to the CoinSpot MTF history panel and rejects the old 15-minute wording.
+- [x] Add an operator smoke-check item for the visible schedule notice.
+- The Worker scheduler and its cadence were not changed. No strategy, AI gate, data-validation rule, fee/slippage assumption, position sizing, stop, daily-loss limit, ledger value or live-trading safety flag was changed. Paper-only remains enforced.
