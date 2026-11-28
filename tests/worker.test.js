@@ -534,3 +534,49 @@ test("CoinSpot MTF scan fails closed when status snapshot timestamps are unverif
     assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
   }
 });
+
+
+test("CoinSpot MTF scan fails closed on a parseable but non-canonical authoritative ledger clock", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  account.updatedAt = new Date(Date.parse(account.updatedAt)).toUTCString();
+  const accountBytes = JSON.stringify(account);
+  const statusAccount = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const statusBytes = JSON.stringify({
+    ...statusAccount, lastScanAt: statusAccount.updatedAt,
+    status: "COLLECTING_LIVE_DAY", markets: []
+  });
+  const historyBytes = JSON.stringify({ sentinel: "preserve-history" });
+  store.values.set("coinspot-mtf-paper-global-v1", accountBytes);
+  store.values.set("coinspot-mtf-paper-status-global-v1", statusBytes);
+  store.values.set("coinspot-mtf-history-global-v1", historyBytes);
+
+  await assert.rejects(
+    __test.runCoinSpotMtfPaper({ EDGE_KV: store.binding, COINSPOT_READONLY_KEY: "test-key", COINSPOT_READONLY_SECRET: "test-secret" }, "2026-11-28T14:10:00.000Z", 1),
+    /ledger updatedAt is missing or non-canonical UTC ISO-8601.*no history or ledger writes were attempted/
+  );
+  assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
+  assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
+  assert.equal(store.values.get("coinspot-mtf-history-global-v1"), historyBytes);
+});
+
+test("CoinSpot MTF GET reports a specific error for a non-canonical authoritative ledger clock without resetting it", async () => {
+  const store = kv();
+  const account = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  account.updatedAt = new Date(Date.parse(account.updatedAt)).toUTCString();
+  const accountBytes = JSON.stringify(account);
+  const statusAccount = createMtfPaperAccount("2026-11-28T14:00:00.000Z");
+  const statusBytes = JSON.stringify({
+    ...statusAccount, lastScanAt: statusAccount.updatedAt,
+    status: "COLLECTING_LIVE_DAY", markets: []
+  });
+  store.values.set("coinspot-mtf-paper-global-v1", accountBytes);
+  store.values.set("coinspot-mtf-paper-status-global-v1", statusBytes);
+
+  await assert.rejects(
+    __test.getCoinSpotMtfPaper({ EDGE_KV: store.binding }),
+    /ledger updatedAt is missing or non-canonical UTC ISO-8601.*existing data was preserved/
+  );
+  assert.equal(store.values.get("coinspot-mtf-paper-global-v1"), accountBytes);
+  assert.equal(store.values.get("coinspot-mtf-paper-status-global-v1"), statusBytes);
+});
