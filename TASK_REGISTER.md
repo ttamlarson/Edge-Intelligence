@@ -451,3 +451,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Reject malformed or crossed books before a simulated fill, stop check or account mark; preserve the existing paper ledger when the quote is invalid.
 - [x] Add regression coverage for decimal strings, coercible values, non-positive prices, arrays and inverted bid/ask books.
 - No exchange order route, trading credential, strategy threshold, fee/slippage assumption, sizing rule, stop or daily-loss limit is added or changed. Live trading remains disabled and CoinSpot credentials remain read-only.
+
+
+## 2026-11-29 — Canonical authoritative CoinSpot MTF ledger clock diagnostics
+
+- [x] Distinguish a missing or non-canonical authoritative account `updatedAt` from general ledger corruption before any scheduled history sync or ledger write.
+- [x] Return an explicit HTTP 409 ledger-clock diagnostic from the paper GET and scheduled scan paths while preserving all existing KV values.
+- [x] Add integration regression tests for both GET and scheduled execution using parseable RFC-style timestamps that JavaScript `Date.parse` accepts but the canonical UTC clock policy rejects.
+- [x] Extend the operator smoke checklist to cover authoritative account clocks separately from status-snapshot clocks.
+- No market-data, signal, AI, fee, slippage, sizing, stop, daily-loss or live-trading safety setting was changed. Paper-only remains enforced.
