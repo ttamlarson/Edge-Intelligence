@@ -180,6 +180,7 @@
 - [ ] Verify the paper GET reports `CONSISTENT_PERSISTED_SNAPSHOT` when account and status keys match; report a missing status snapshot separately without resetting the account.
 - [ ] In an isolated fixture, remove the account key while retaining the status snapshot; verify GET and scheduled scans fail closed and never create a fresh AUD 100 account.
 - [ ] In an isolated fixture, make the status snapshot newer than the account; verify the scheduled scan fails closed and preserves both KV values.
+- [ ] In an isolated fixture, remove or corrupt the status snapshot `updatedAt` or `lastScanAt`; verify the scheduled scan fails closed as unverifiable and preserves both KV values.
 
 
 ## CoinSpot MTF AUD pair guard
