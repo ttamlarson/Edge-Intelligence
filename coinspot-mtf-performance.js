@@ -1,29 +1,33 @@
 // Derived performance metrics for the CoinSpot MTF AUD paper ledger.
 // This module never changes the ledger and never manufactures equity-curve points.
-const finite = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+const finite = value => typeof value === "number" && Number.isFinite(value) ? value : 0;
 const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function calculateMtfPaperPerformance(account, now = new Date()) {
   const clock = now instanceof Date ? now.getTime() : Date.parse(now);
   if (!Number.isFinite(clock)) throw new Error("Invalid performance calculation time.");
   const trades = Array.isArray(account?.closedTrades) ? account.closedTrades : [];
-  const validTrades = trades.filter(trade => trade && Number.isFinite(Date.parse(trade.closedAt)) && Date.parse(trade.closedAt) <= clock && Number.isFinite(Number(trade.pnlAud)));
-  const pnl = validTrades.map(trade => Number(trade.pnlAud));
+  const validTrades = trades.filter(trade => {
+    if (!trade || typeof trade.closedAt !== "string" || typeof trade.pnlAud !== "number" || !Number.isFinite(trade.pnlAud)) return false;
+    const closedAt = Date.parse(trade.closedAt);
+    return Number.isFinite(closedAt) && new Date(closedAt).toISOString() === trade.closedAt && closedAt <= clock;
+  });
+  const pnl = validTrades.map(trade => trade.pnlAud);
   const wins = pnl.filter(value => value > 0);
   const losses = pnl.filter(value => value < 0);
   const grossProfit = wins.reduce((sum, value) => sum + value, 0);
   const grossLoss = -losses.reduce((sum, value) => sum + value, 0);
   // The ledger retains only its latest 200 closed trades; use its validated
   // cumulative realized P&L for lifetime results instead of summing that sample.
-  const realized = Number.isFinite(Number(account?.realizedPnlAud))
-    ? Number(account.realizedPnlAud) : pnl.reduce((sum, value) => sum + value, 0);
+  const realized = typeof account?.realizedPnlAud === "number" && Number.isFinite(account.realizedPnlAud)
+    ? account.realizedPnlAud : pnl.reduce((sum, value) => sum + value, 0);
   const tradeHistoryAtLimit = trades.length >= 200;
   const unrealized = finite(account?.unrealizedPnlAud);
   const equity = finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
   const periodPnl = duration => round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
-    return sum + (closedAt > clock - duration && closedAt <= clock ? Number(trade.pnlAud) : 0);
+    return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0));
   const fees = validTrades.reduce((sum, trade) => sum + finite(trade.entryFeeAud) + finite(trade.exitFeeAud), 0);
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
@@ -33,7 +37,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const byEntryModel = ["DONCHIAN_BREAKOUT", "PULLBACK_RECLAIM"].map(entryModel => {
     const group = rankedTrades.filter(trade => trade.entryModel === entryModel);
     if (!group.length) return null;
-    const outcomes = group.map(trade => Number(trade.pnlAud));
+    const outcomes = group.map(trade => trade.pnlAud);
     const groupWins = outcomes.filter(value => value > 0);
     const groupLosses = outcomes.filter(value => value < 0);
     const grossGroupProfit = groupWins.reduce((sum, value) => sum + value, 0);
