@@ -488,3 +488,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Add an interface regression test that scopes the assertion to the CoinSpot MTF history panel and rejects the old 15-minute wording.
 - [x] Add an operator smoke-check item for the visible schedule notice.
 - The Worker scheduler and its cadence were not changed. No strategy, AI gate, data-validation rule, fee/slippage assumption, position sizing, stop, daily-loss limit, ledger value or live-trading safety flag was changed. Paper-only remains enforced.
+
+
+## 2026-11-29 — Remove unused CoinSpot order-coordination surface
+
+- [x] Removed the public Worker routes for per-user nonce allocation and order-intent idempotency; the MTF history/ledger sync lease remains the only public-code use of the Durable Object binding.
+- [x] Removed the Durable Object nonce and order-intent reservation/completion handlers. The coordinator now supports only its internal paper-sync acquire/release paths; all other paths fail closed.
+- [x] Added regression tests proving the retired Worker and Durable Object paths return 404, do not call the coordinator, and do not mutate coordinator storage. Existing global sync-lease serialization, ownership and expiry tests remain.
+- [ ] Verify GitHub CI, Cloudflare Worker/Pages deployments, scheduled MTF runtime, CoinSpot history and KV/ledger consistency after merge.
+- No CoinSpot orders, withdrawals or transfers were submitted; no live-trading safety flags or read-only credentials were changed.
