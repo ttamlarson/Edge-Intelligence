@@ -407,7 +407,9 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Confirmed the scheduled MTF ledger and authenticated history/status are deployment-wide global KV records, not per-Access-user accounts.
 - [x] Added a fail-closed Worker operator gate requiring verified Access email to match the `COINSPOT_MTF_OPERATOR_EMAIL` secret for global MTF ledger, shared strategy/history, and private CoinSpot account routes.
 - [x] Added regression coverage for missing configuration, missing/mismatched identities, operator access, and paper-only ledger preservation.
-- [ ] Verify the production Worker secret, Access policy scope, CI, deployment and live route behaviour after deployment.
+- [x] Verified the production Worker Access application no longer allows all Cloudflare account members; its remaining allow policies are restricted to the owner email. The Pages Access application is also owner-email-only.
+- [x] Verified the production Worker exposes the `COINSPOT_MTF_OPERATOR_EMAIL` secret binding (the secret value is not readable and was not exposed).
+- [ ] Exercise the production Worker routes with an authenticated operator JWT and a mismatched identity to verify the Worker-level email comparison and HTTP 403 behaviour end-to-end.
 - Paper-only execution, read-only CoinSpot credentials, fee/slippage, sizing, stops, loss limits and live-trading safety flags are unchanged.
 
 

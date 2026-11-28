@@ -300,7 +300,7 @@
 - [x] Confirm the scheduled MTF account is one deployment-wide ledger.
 - [x] Confirm Worker routes serving that ledger, shared MTF history/strategy and private CoinSpot read-only account data require a verified Access email matching `COINSPOT_MTF_OPERATOR_EMAIL`.
 - [ ] Verify missing or mismatched operator email receives HTTP 403 in production and the configured operator can read the paper ledger.
-- [ ] Keep the Worker Access application policy limited to the same operator; do not use broad account-member access for the global ledger.
+- [x] Keep the Worker Access application policy limited to the same operator; do not use broad account-member access for the global ledger. Verified 2026-11-28: the broad Cloudflare account-member allow policy was replaced with an owner-email-only policy; the Pages Access application is also owner-email-only. Worker-level email comparison remains separately enforced.
 
 
 ## CoinSpot MTF mixed malformed history rows
