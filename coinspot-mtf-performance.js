@@ -90,7 +90,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const unrealized = incompleteAsOfLedger ? null : finite(account?.unrealizedPnlAud);
   const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
-  const periodPnl = duration => round(validTrades.reduce((sum, trade) => {
+  const periodPnl = duration => hasInvalidCloseEvidence ? null : round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0));
