@@ -289,7 +289,11 @@ test("does not coerce malformed financial values or ambiguous close timestamps i
     ]
   };
   const p = calculateMtfPaperPerformance(account, now);
-  assert.equal(p.startingCapitalAud, 0);
+  assert.equal(p.startingCapitalAud, null);
+  assert.equal(p.invalidAccountTotals, true);
+  assert.deepEqual(p.invalidAccountTotalFields, [
+    "startingCapitalAud", "equityAud", "realizedPnlAud", "unrealizedPnlAud"
+  ]);
   assert.equal(p.equityAud, null);
   assert.equal(p.realizedPnlAud, null);
   assert.equal(p.unrealizedPnlAud, null);
@@ -315,4 +319,40 @@ test("withholds lifetime and equity performance when a capped ledger contains fu
   assert.equal(p.returnPct,null);
   assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_FUTURE_CLOSES");
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_AS_OF_SAMPLE");
+});
+
+
+test("withholds account-level performance when a financial total is malformed despite valid close evidence", () => {
+  const trade = closedTrade({closedAt:now,pnlAud:1});
+  const account = {...base,equityAud:"101",realizedPnlAud:1,closedTrades:[trade]};
+  const p = calculateMtfPaperPerformance(account,now);
+  assert.equal(p.invalidAccountTotals,true);
+  assert.deepEqual(p.invalidAccountTotalFields,["equityAud"]);
+  assert.equal(p.performanceDataIntegrityStatus,"INVALID_ACCOUNT_TOTALS");
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_ACCOUNT_TOTALS");
+  assert.equal(p.startingCapitalAud,100);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.unrealizedPnlAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.feesPaidComplete,false);
+  assert.equal(p.closedTradeStatisticsAvailable,true);
+  assert.equal(p.winRatePct,100);
+});
+
+test("does not derive lifetime realised P&L from a capped ledger when its cumulative total is missing", () => {
+  const trades = Array.from({length:200}, () =>
+    closedTrade({closedAt:"2026-11-26T07:00:00.000Z",pnlAud:1})
+  );
+  const account = {...base,equityAud:300,closedTrades:trades};
+  delete account.realizedPnlAud;
+  const p = calculateMtfPaperPerformance(account,now);
+  assert.equal(p.invalidAccountTotals,true);
+  assert.deepEqual(p.invalidAccountTotalFields,["realizedPnlAud"]);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_ACCOUNT_TOTALS");
 });
