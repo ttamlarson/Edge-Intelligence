@@ -135,6 +135,7 @@ test("excludes future-dated closes from the as-of sample without classifying the
   assert.equal(p.unrealizedPnlAud,null);
   assert.equal(p.netPnlAud,null);
   assert.equal(p.returnPct,null);
+  assert.equal(p.feesPaidAud,null);
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_AS_OF_SAMPLE");
   assert.equal(p.tradeStatisticsComplete,false);
   assert.equal(p.rollingWindowsComplete,false);
