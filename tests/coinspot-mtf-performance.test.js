@@ -102,6 +102,9 @@ test("excludes retained closes with malformed fee evidence and marks the sample 
   assert.equal(p.netPnlAud,null);
   assert.equal(p.returnPct,null);
   assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_INVALID_CLOSES");
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.winningTrades,1);
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
   assert.equal(p.paperTradeFeedback.sampleCount,1);
