@@ -762,7 +762,7 @@ test("CoinSpot MTF scheduled success emits a structured paper-only runtime summa
    ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}
   },
   providerProbe:{markets:[probeMarket("BTC"),probeMarket("ETH")]},
-  lastProviderProbeAt:new Date().toISOString(),
+  lastProviderProbeAt:"2026-11-25T09:15:00.000Z",
   liveTradingEnabled:false
  }));
  globalThis.fetch=async(url,options={})=>{
