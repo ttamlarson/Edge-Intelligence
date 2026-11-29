@@ -568,3 +568,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Update the dashboard note so excluded malformed or future-dated records are not described as an ordinary 200-trade retention limit.
 - [x] Add regression coverage for string/array fee coercion and future-dated as-of filtering.
 - Reporting-only hardening. No strategy thresholds, history requirements, paper-ledger mutation, execution costs, position sizing, stops, loss limits, CoinSpot permissions or live-trading safety flags were changed. No live orders, withdrawals or transfers were submitted.
+
+
+## 2026-11-29 — MTF rolling-window completeness and deployment trigger
+
+- [x] Make rolling 24-hour, 7-day and 30-day P&L unavailable whenever the retained close set is capped at 200 records or contains malformed/future-dated records; do not publish a partial window as a valid total.
+- [x] Add regression assertions for capped and future-dated retained close sets, alongside existing malformed-fee and as-of snapshot tests.
+- [x] Ensure the dashboard renders unavailable rolling P&L as an em dash and withholds headline account metrics for incomplete as-of snapshots.
+- [x] Add `coinspot-mtf-performance.js` to the Worker deployment path filter so future reporting-only changes cannot be merged without triggering a Worker deployment.
+- The change is reporting/deployment integrity only. Strategy gates, CoinSpot data selection, fees, slippage, sizing, stops, daily loss limits, paper-ledger writes and live-trading safety flags are unchanged. No real orders, withdrawals or transfers are submitted.

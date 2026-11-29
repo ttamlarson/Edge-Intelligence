@@ -46,7 +46,6 @@ test("includes unrealized P&L in net P&L but not in closed-trade win statistics"
 test("uses cumulative ledger realized P&L when the retained trade history reaches its 200-trade cap", () => {
   const closedAt = "2026-11-26T07:00:00.000Z";
   const trades = Array.from({length:200}, () => closedTrade({closedAt,pnlAud:1}));
-  trades.push(closedTrade({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:1000}));
   const account = { ...base, equityAud:400, realizedPnlAud:300, closedTrades:trades };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.realizedPnlAud,300);
@@ -55,6 +54,9 @@ test("uses cumulative ledger realized P&L when the retained trade history reache
   assert.equal(p.tradeHistoryAtLimit,true);
   assert.equal(p.tradeStatisticsBasis,"LATEST_200_RETAINED_CLOSED_TRADES");
   assert.equal(p.rollingWindowsComplete,false);
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.feesPaidAud,40);
 });
 test("reports descriptive MTF paper-trade feedback by entry model and captured risk/cost metrics",()=>{
@@ -97,7 +99,15 @@ test("excludes retained closes with malformed fee evidence and marks the sample 
   assert.equal(p.performanceDataIntegrityStatus,"INVALID_RETAINED_CLOSES_EXCLUDED");
   assert.equal(p.tradeStatisticsComplete,false);
   assert.equal(p.rollingWindowsComplete,false);
-  assert.equal(p.feesPaidAud,.2);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_INVALID_CLOSES");
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.winningTrades,1);
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
   assert.equal(p.paperTradeFeedback.sampleCount,1);
@@ -108,6 +118,8 @@ test("excludes retained closes with malformed fee evidence and marks the sample 
 test("excludes future-dated closes from the as-of sample without classifying their fee evidence as malformed", () => {
   const account = {
     ...base,
+    equityAud:102,
+    realizedPnlAud:2,
     closedTrades:[
       closedTrade({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:2})
     ]
@@ -116,8 +128,19 @@ test("excludes future-dated closes from the as-of sample without classifying the
   assert.equal(p.closedTrades,0);
   assert.equal(p.invalidClosedTradeCount,0);
   assert.equal(p.futureClosedTradeCount,1);
-  assert.equal(p.performanceDataIntegrityStatus,"VALIDATED_RETAINED_CLOSES");
+  assert.equal(p.performanceDataIntegrityStatus,"FUTURE_DATED_CLOSES_EXCLUDED");
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_FUTURE_CLOSES");
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.unrealizedPnlAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_AS_OF_SAMPLE");
   assert.equal(p.tradeStatisticsComplete,false);
+  assert.equal(p.rollingWindowsComplete,false);
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.paperTradeFeedback.sampleComplete,false);
 });
 
@@ -129,7 +152,11 @@ test("excludes fee amounts and net P&L that do not reconcile to the configured e
   const p = calculateMtfPaperPerformance({...base,closedTrades:[valid,wrongEntryFee,wrongExitFee,wrongPnl]},now);
   assert.equal(p.closedTrades,1);
   assert.equal(p.invalidClosedTradeCount,3);
-  assert.equal(p.feesPaidAud,0.2);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_INVALID_CLOSES");
   assert.equal(p.performanceDataIntegrityStatus,"INVALID_RETAINED_CLOSES_EXCLUDED");
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
 });
@@ -142,7 +169,10 @@ test("requires versioned entry and exit fills to reconcile to modeled 15 bps sli
   const p = calculateMtfPaperPerformance({...base,closedTrades:[valid,invalid]},now);
   assert.equal(p.closedTrades,1);
   assert.equal(p.invalidClosedTradeCount,1);
-  assert.equal(p.feesPaidAud,0.2);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
 });
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
 
@@ -160,13 +190,29 @@ test("does not coerce malformed financial values or ambiguous close timestamps i
   };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.startingCapitalAud, 0);
-  assert.equal(p.equityAud, 0);
-  assert.equal(p.realizedPnlAud, 0);
-  assert.equal(p.unrealizedPnlAud, 0);
-  assert.equal(p.netPnlAud, 0);
+  assert.equal(p.equityAud, null);
+  assert.equal(p.realizedPnlAud, null);
+  assert.equal(p.unrealizedPnlAud, null);
+  assert.equal(p.netPnlAud, null);
   assert.equal(p.returnPct, null);
   assert.equal(p.closedTrades, 0);
-  assert.equal(p.feesPaidAud, 0);
+  assert.equal(p.feesPaidAud, null);
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_INVALID_CLOSES");
   assert.equal(p.winRatePct, null);
   assert.equal(p.profitFactor, null);
+});
+
+test("withholds lifetime and equity performance when a capped ledger contains future-dated closes", () => {
+  const past = Array.from({length:199}, () => closedTrade({closedAt:"2026-11-26T07:00:00.000Z",pnlAud:1}));
+  const future = closedTrade({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:1000});
+  const account = {...base,equityAud:400,realizedPnlAud:300,closedTrades:[...past,future]};
+  const p = calculateMtfPaperPerformance(account,now);
+  assert.equal(p.tradeHistoryAtLimit,true);
+  assert.equal(p.futureClosedTradeCount,1);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_FUTURE_CLOSES");
+  assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_AS_OF_SAMPLE");
 });
