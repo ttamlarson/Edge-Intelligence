@@ -1,4 +1,30 @@
-const finite = value => Number.isFinite(Number(value)) ? Number(value) : null;
+const finite = value => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+function parseExplicitIsoTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/i);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
+  if (year < 1970 || month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day < 1 || day > daysInMonth) return null;
+  if (zone.toUpperCase() !== "Z") {
+    const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
+    if (offsetHour > 23 || offsetMinute > 59) return null;
+  }
+  const timestamp = Date.parse(normalized);
+  return Number.isSafeInteger(timestamp) ? timestamp : null;
+}
 
 function splitCsvLine(line) {
   const cells = [];
@@ -20,8 +46,7 @@ function timestampMs(value, isBinance) {
   if (isBinance) return finite(value);
   const numeric = finite(value);
   if (numeric !== null) return numeric < 1e11 ? numeric * 1000 : numeric;
-  const parsed = Date.parse(String(value || "").trim());
-  return Number.isFinite(parsed) ? parsed : null;
+  return parseExplicitIsoTimestamp(value);
 }
 
 export function parseBinanceKlineCsv(csv, {
