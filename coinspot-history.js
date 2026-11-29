@@ -109,7 +109,7 @@ export function aggregateCoinSpotTrades(trades, intervalMs) {
 
 function validCoinSpotCandleForMerge(candle) {
   if (!candle || typeof candle.timestamp !== "string" ||
-      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(candle.timestamp)) return false;
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?(Z|[+][0-9]{2}:[0-9]{2}|-[0-9]{2}:[0-9]{2})$/.test(candle.timestamp)) return false;
   const datePart = candle.timestamp.slice(0, 10);
   const dateStart = Date.parse(datePart + "T00:00:00.000Z");
   const timestamp = Date.parse(candle.timestamp);
