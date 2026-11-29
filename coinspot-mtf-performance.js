@@ -131,9 +131,11 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   // An open position has already incurred its entry fee even though its exit
   // fee is not yet known. Include that paid fee only when the open fill reconciles
   // to the configured fee and slippage model.
-  const fees = incompleteAsOfLedger ? null :
-    validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0) +
-      (openPosition ? openPosition.entryFeeAud : 0);
+  const feesPaidComplete = !incompleteAsOfLedger && !tradeHistoryAtLimit;
+  const fees = feesPaidComplete
+    ? validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0) +
+      (openPosition ? openPosition.entryFeeAud : 0)
+    : null;
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
   const rankedTrades = validTrades.filter(trade =>
     Number.isInteger(trade.candidateRank) &&
@@ -206,11 +208,12 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     grossLossAud: round(grossLoss),
     profitFactor: grossLoss > 0 ? round(grossProfit / grossLoss) : null,
     feesPaidAud: fees === null ? null : round(fees),
+    feesPaidComplete,
     rolling24hPnlAud: periodPnl(24 * 60 * 60 * 1000),
     rolling7dPnlAud: periodPnl(7 * 24 * 60 * 60 * 1000),
     rolling30dPnlAud: periodPnl(30 * 24 * 60 * 60 * 1000),
     openPosition: Boolean(openPosition),
-    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_AND_OPEN_POSITION_COST_EVIDENCE_ARE_VALID; TRADE_STATISTICS_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES; FEES_INCLUDE_VALIDATED_CLOSED_TRADE_FEES_PLUS_ANY_VALIDATED_OPEN_POSITION_ENTRY_FEE",
+    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_AND_OPEN_POSITION_COST_EVIDENCE_ARE_VALID; TRADE_STATISTICS_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES; FEES_INCLUDE_VALIDATED_CLOSED_TRADE_FEES_PLUS_ANY_VALIDATED_OPEN_POSITION_ENTRY_FEE_ONLY_WHEN_RETAINED_HISTORY_IS_UNCAPPED",
     equityCurve: null
   };
 }
