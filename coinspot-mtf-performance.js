@@ -1,7 +1,48 @@
 // Derived performance metrics for the CoinSpot MTF AUD paper ledger.
 // This module never changes the ledger and never manufactures equity-curve points.
+import { MTF_PAPER_CONFIG } from "./coinspot-mtf-paper.js";
 const finite = value => typeof value === "number" && Number.isFinite(value) ? value : 0;
 const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+const positiveFinite = value => typeof value === "number" && Number.isFinite(value) && value > 0;
+const withinPriceTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) &&
+  Math.abs(actual - expected) <= Math.max(1e-8, Math.abs(expected) * 1e-10);
+const withinMoneyTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) && Math.abs(actual - expected) <= 1e-8;
+
+// Validate recorded fees and net P&L against the same fixed execution-cost
+// model used by paper execution, even when this calculator receives a raw snapshot.
+function hasValidClosedTradeCostEvidence(trade) {
+  const quantity = trade?.quantity;
+  const entryPrice = trade?.entryPrice;
+  const exitPrice = trade?.exitPrice;
+  if (!positiveFinite(quantity) || !positiveFinite(entryPrice) || !positiveFinite(exitPrice)) return false;
+
+  const expectedEntryFee = round(quantity * entryPrice * MTF_PAPER_CONFIG.feeRate);
+  const expectedExitFee = round(quantity * exitPrice * MTF_PAPER_CONFIG.feeRate);
+  if (!withinMoneyTolerance(trade.entryFeeAud, expectedEntryFee) ||
+      !withinMoneyTolerance(trade.exitFeeAud, expectedExitFee)) return false;
+
+  const expectedNetPnl = round(
+    quantity * exitPrice - trade.exitFeeAud -
+    (quantity * entryPrice + trade.entryFeeAud)
+  );
+  if (Math.abs(trade.pnlAud - expectedNetPnl) > 0.03) return false;
+
+  const costModelVersion = trade.costModelVersion ?? null;
+  if (costModelVersion !== null && costModelVersion !== 1) return false;
+  const hasReferencePrices =
+    (trade.referenceAsk !== undefined && trade.referenceAsk !== null) ||
+    (trade.referenceBid !== undefined && trade.referenceBid !== null);
+  if (costModelVersion === 1 || hasReferencePrices) {
+    if (!positiveFinite(trade.referenceAsk) || !positiveFinite(trade.referenceBid)) return false;
+    const expectedEntryPrice = trade.referenceAsk * (1 + MTF_PAPER_CONFIG.slippageBps / 10000);
+    const expectedExitPrice = trade.referenceBid * (1 - MTF_PAPER_CONFIG.slippageBps / 10000);
+    if (!withinPriceTolerance(entryPrice, expectedEntryPrice) ||
+        !withinPriceTolerance(exitPrice, expectedExitPrice)) return false;
+  }
+  return true;
+}
 
 export function calculateMtfPaperPerformance(account, now = new Date()) {
   const clock = now instanceof Date ? now.getTime() : Date.parse(now);
@@ -17,7 +58,8 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     const closedAt = hasCanonicalCloseTime ? Date.parse(trade.closedAt) : NaN;
     const valid = Boolean(trade && hasFiniteNetPnl && hasValidEntryFee && hasValidExitFee &&
       hasCanonicalCloseTime && Number.isFinite(closedAt) &&
-      new Date(closedAt).toISOString() === trade.closedAt);
+      new Date(closedAt).toISOString() === trade.closedAt &&
+      hasValidClosedTradeCostEvidence(trade));
     return { trade, valid, closedAt };
   });
   // Fee evidence is mandatory for a closed MTF trade. Do not turn malformed

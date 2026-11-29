@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateMtfPaperPerformance } from "../coinspot-mtf-performance.js";
+import { MTF_PAPER_CONFIG } from "../coinspot-mtf-paper.js";
 
 const base = { startingCapitalAud:100, equityAud:100, realizedPnlAud:0, unrealizedPnlAud:0, closedTrades:[], openPosition:null };
 const now = "2026-11-26T08:00:00.000Z";
+const roundMoney = value => Math.round((value + Number.EPSILON) * 100) / 100;
+function closedTrade({closedAt = now, pnlAud = 0, ...extra} = {}) {
+  const quantity = 100, entryPrice = 1, entryFeeAud = 0.1;
+  let exitPrice = (pnlAud + quantity * entryPrice + entryFeeAud + 0.1) / quantity;
+  let exitFeeAud = roundMoney(quantity * exitPrice * MTF_PAPER_CONFIG.feeRate);
+  exitPrice = (pnlAud + quantity * entryPrice + entryFeeAud + exitFeeAud) / quantity;
+  exitFeeAud = roundMoney(quantity * exitPrice * MTF_PAPER_CONFIG.feeRate);
+  return {closedAt,pnlAud,quantity,entryPrice,exitPrice,entryFeeAud,exitFeeAud,...extra};
+}
 
 test("reports an empty paper ledger as zero profit without inventing win rate or profit factor", () => {
   const p = calculateMtfPaperPerformance(base, now);
@@ -13,8 +23,8 @@ test("reports an empty paper ledger as zero profit without inventing win rate or
 
 test("calculates net closed-trade performance, fees and rolling windows", () => {
   const account = { ...base, equityAud:102.4, realizedPnlAud:2.4, closedTrades:[
-    { closedAt:"2026-11-26T07:00:00.000Z", pnlAud:4, entryFeeAud:.1, exitFeeAud:.1 },
-    { closedAt:"2026-11-22T07:00:00.000Z", pnlAud:-1.6, entryFeeAud:.1, exitFeeAud:.1 }
+    closedTrade({closedAt:"2026-11-26T07:00:00.000Z",pnlAud:4}),
+    closedTrade({closedAt:"2026-11-22T07:00:00.000Z",pnlAud:-1.6})
   ] };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.realizedPnlAud, 2.4); assert.equal(p.netPnlAud, 2.4);
@@ -35,10 +45,8 @@ test("includes unrealized P&L in net P&L but not in closed-trade win statistics"
 
 test("uses cumulative ledger realized P&L when the retained trade history reaches its 200-trade cap", () => {
   const closedAt = "2026-11-26T07:00:00.000Z";
-  const trades = Array.from({length:200}, () => ({
-    closedAt, pnlAud:1, entryFeeAud:.1, exitFeeAud:.1
-  }));
-  trades.push({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:1000,entryFeeAud:0,exitFeeAud:0});
+  const trades = Array.from({length:200}, () => closedTrade({closedAt,pnlAud:1}));
+  trades.push(closedTrade({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:1000}));
   const account = { ...base, equityAud:400, realizedPnlAud:300, closedTrades:trades };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.realizedPnlAud,300);
@@ -51,10 +59,10 @@ test("uses cumulative ledger realized P&L when the retained trade history reache
 });
 test("reports descriptive MTF paper-trade feedback by entry model and captured risk/cost metrics",()=>{
  const account={...base,closedTrades:[
-  {closedAt:"2026-11-26T07:00:00.000Z",pnlAud:2,entryFeeAud:.1,exitFeeAud:.1,
-   entryModel:"DONCHIAN_BREAKOUT",candidateRank:1,spreadBps:10,riskBudgetUsePct:80},
-  {closedAt:"2026-11-26T07:30:00.000Z",pnlAud:-1,entryFeeAud:.1,exitFeeAud:.1,
-   entryModel:"PULLBACK_RECLAIM",candidateRank:1,spreadBps:30,riskBudgetUsePct:95}
+  closedTrade({closedAt:"2026-11-26T07:00:00.000Z",pnlAud:2,
+   entryModel:"DONCHIAN_BREAKOUT",candidateRank:1,spreadBps:10,riskBudgetUsePct:80}),
+  closedTrade({closedAt:"2026-11-26T07:30:00.000Z",pnlAud:-1,
+   entryModel:"PULLBACK_RECLAIM",candidateRank:1,spreadBps:30,riskBudgetUsePct:95})
  ]};
  const p=calculateMtfPaperPerformance(account,now);
  assert.equal(p.paperTradeFeedback.status,"INSUFFICIENT_SAMPLE");
@@ -77,12 +85,9 @@ test("excludes retained closes with malformed fee evidence and marks the sample 
     equityAud:101,
     realizedPnlAud:1,
     closedTrades:[
-      {closedAt:now,pnlAud:1,entryFeeAud:.1,exitFeeAud:.1,
-       entryModel:"DONCHIAN_BREAKOUT",candidateRank:1,spreadBps:10,riskBudgetUsePct:80},
-      {closedAt:now,pnlAud:20,entryFeeAud:"0.1",exitFeeAud:.1,
-       entryModel:"DONCHIAN_BREAKOUT",candidateRank:1},
-      {closedAt:now,pnlAud:20,entryFeeAud:.1,exitFeeAud:[.1],
-       entryModel:"PULLBACK_RECLAIM",candidateRank:1}
+      closedTrade({closedAt:now,pnlAud:1,entryModel:"DONCHIAN_BREAKOUT",candidateRank:1,spreadBps:10,riskBudgetUsePct:80}),
+      {...closedTrade({closedAt:now,pnlAud:20,entryModel:"DONCHIAN_BREAKOUT",candidateRank:1}),entryFeeAud:"0.1"},
+      {...closedTrade({closedAt:now,pnlAud:20,entryModel:"PULLBACK_RECLAIM",candidateRank:1}),exitFeeAud:[.1]}
     ]
   };
   const p = calculateMtfPaperPerformance(account,now);
@@ -104,7 +109,7 @@ test("excludes future-dated closes from the as-of sample without classifying the
   const account = {
     ...base,
     closedTrades:[
-      {closedAt:"2026-11-27T07:00:00.000Z",pnlAud:2,entryFeeAud:.1,exitFeeAud:.1}
+      closedTrade({closedAt:"2026-11-27T07:00:00.000Z",pnlAud:2})
     ]
   };
   const p = calculateMtfPaperPerformance(account,now);
@@ -116,6 +121,29 @@ test("excludes future-dated closes from the as-of sample without classifying the
   assert.equal(p.paperTradeFeedback.sampleComplete,false);
 });
 
+test("excludes fee amounts and net P&L that do not reconcile to the configured execution cost model", () => {
+  const valid = closedTrade({closedAt:now,pnlAud:1});
+  const wrongEntryFee = {...closedTrade({closedAt:now,pnlAud:2}),entryFeeAud:0.01};
+  const wrongExitFee = {...closedTrade({closedAt:now,pnlAud:3}),exitFeeAud:0.5};
+  const wrongPnl = {...closedTrade({closedAt:now,pnlAud:4}),pnlAud:4.5};
+  const p = calculateMtfPaperPerformance({...base,closedTrades:[valid,wrongEntryFee,wrongExitFee,wrongPnl]},now);
+  assert.equal(p.closedTrades,1);
+  assert.equal(p.invalidClosedTradeCount,3);
+  assert.equal(p.feesPaidAud,0.2);
+  assert.equal(p.performanceDataIntegrityStatus,"INVALID_RETAINED_CLOSES_EXCLUDED");
+  assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
+});
+
+test("requires versioned entry and exit fills to reconcile to modeled 15 bps slippage", () => {
+  const valid = closedTrade({closedAt:now,pnlAud:1,costModelVersion:1});
+  valid.referenceAsk = valid.entryPrice / (1 + MTF_PAPER_CONFIG.slippageBps / 10000);
+  valid.referenceBid = valid.exitPrice / (1 - MTF_PAPER_CONFIG.slippageBps / 10000);
+  const invalid = {...valid,referenceBid:valid.referenceBid * 1.01};
+  const p = calculateMtfPaperPerformance({...base,closedTrades:[valid,invalid]},now);
+  assert.equal(p.closedTrades,1);
+  assert.equal(p.invalidClosedTradeCount,1);
+  assert.equal(p.feesPaidAud,0.2);
+});
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
 
 test("does not coerce malformed financial values or ambiguous close timestamps into performance", () => {
