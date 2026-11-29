@@ -107,11 +107,36 @@ export function aggregateCoinSpotTrades(trades, intervalMs) {
   }));
 }
 
+function validCoinSpotCandleForMerge(candle) {
+  if (!candle || typeof candle.timestamp !== "string" ||
+      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(candle.timestamp)) return false;
+  const datePart = candle.timestamp.slice(0, 10);
+  const dateStart = Date.parse(datePart + "T00:00:00.000Z");
+  const timestamp = Date.parse(candle.timestamp);
+  if (!Number.isFinite(dateStart) ||
+      new Date(dateStart).toISOString().slice(0, 10) !== datePart ||
+      !Number.isFinite(timestamp)) return false;
+
+  const { open, high, low, close, volume } = candle;
+  if (![open, high, low, close, volume].every(value =>
+        typeof value === "number" && Number.isFinite(value)) ||
+      open <= 0 || high <= 0 || low <= 0 || close <= 0 || volume <= 0 ||
+      high < Math.max(open, close, low) ||
+      low > Math.min(open, close, high)) return false;
+
+  if (candle.quoteVolumeAud !== undefined && candle.quoteVolumeAud !== null &&
+      (typeof candle.quoteVolumeAud !== "number" ||
+       !Number.isFinite(candle.quoteVolumeAud) || candle.quoteVolumeAud <= 0)) return false;
+  if (candle.tradeCount !== undefined && candle.tradeCount !== null &&
+      (!Number.isSafeInteger(candle.tradeCount) || candle.tradeCount <= 0)) return false;
+  return true;
+}
+
 export function mergeCoinSpotCandles(existing=[],incoming=[],maxBars=400) {
   if(!Array.isArray(existing)||!Array.isArray(incoming)||!Number.isInteger(maxBars)||maxBars<1) throw new Error("Invalid CoinSpot candle merge inputs.");
   const byTime=new Map();
   for(const candle of [...existing,...incoming]){
-    if(!candle||!Number.isFinite(Date.parse(candle.timestamp))||![candle.open,candle.high,candle.low,candle.close,candle.volume].every(Number.isFinite)) throw new Error("Invalid CoinSpot candle in cache.");
+    if(!validCoinSpotCandleForMerge(candle)) throw new Error("Invalid CoinSpot candle in cache.");
     byTime.set(Date.parse(candle.timestamp),candle);
   }
   return [...byTime.entries()].sort((a,b)=>a[0]-b[0]).slice(-maxBars).map(([,candle])=>candle);
