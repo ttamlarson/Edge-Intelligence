@@ -2774,7 +2774,18 @@ export default {
           }));
           return null;
         }
-        console.error("CoinSpot MTF paper scan failed:", String(error?.message || error).replace(/\s+/g, " ").slice(0, 220));
+        const message = String(error?.message || error).replace(/\s+/g, " ").slice(0, 220);
+        const errorCode = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code)
+          ? error.code : null;
+        console.error(JSON.stringify({
+          event: "COINSPOT_MTF_SCAN_ERROR",
+          failedAt: new Date().toISOString(),
+          errorCode,
+          statusCode: Number.isInteger(error?.status) ? error.status : null,
+          message,
+          paperOnly: true,
+          liveTradingEnabled: false
+        }));
         throw error;
       });
       ctx.waitUntil(scan);

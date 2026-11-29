@@ -541,3 +541,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Verified a real scheduled MTF execution on Worker v198 at `2026-11-29T01:15:40.102Z`: outcome `ok`, 2,846 ms wall time, 63 ms CPU, two history requests, `COLLECTING_LIVE_DAY`, and no runtime error.
 - [x] Verified persisted paper account/status reconciliation: 17 fields compared, zero mismatches; history and strategy revisions match exactly.
 - The first paper trade remains correctly blocked by bearish daily/four-hour trends, negative long-term slopes and absent entry triggers on both BTC/AUD and ETH/AUD. No profitability claim is made.
+
+
+## 2026-11-29 — Structured CoinSpot MTF scheduled failure telemetry
+
+- [x] Replace the unstructured scheduled-scan error string with a JSON `COINSPOT_MTF_SCAN_ERROR` event carrying a canonical UTC failure timestamp, bounded message, optional allowlisted error code and HTTP status, and explicit paper-only/live-disabled markers.
+- [x] Keep overlapping Durable Object lease contention as the distinct `COINSPOT_MTF_SCAN_SKIPPED` event; rethrow genuine scan failures so Cloudflare Cron Events still mark the invocation as failed.
+- [x] Add a regression test that injects a KV read failure, validates the structured event and proves the configured CoinSpot read-only key and secret are absent from the log payload.
+- [x] Document the Cloudflare Observability event and operator smoke-check.
+- This is observability-only. It does not change history retrieval, signal evaluation, AI approval, paper ledger contents, fee/slippage, position sizing, stops, loss limits, CoinSpot permissions or live-trading safety flags.
