@@ -286,7 +286,7 @@ async function loadCoinSpotMtfPaper(runNow=false){
   $("mtfPaperWinRate").textContent=Number.isFinite(perf.winRatePct)?Number(perf.winRatePct).toFixed(1)+"%":"—";
   $("mtfPaperClosedTrades").textContent=String(perf.closedTrades??0);
   $("mtfPaperFees").textContent=perf.feesPaidAud==null?"—":fmt(perf.feesPaidAud);
-  $("mtfPaperWeekPnl").textContent=fmt(perf.rolling7dPnlAud);
+  $("mtfPaperWeekPnl").textContent=perf.rolling7dPnlAud==null?"—":fmt(perf.rolling7dPnlAud);
   const feedback=perf.paperTradeFeedback||{};
   const feedbackGroups=(feedback.byEntryModel||[]).map(group=>
    String(group.entryModel||"").replaceAll("_"," ")+": n="+group.tradeCount+
