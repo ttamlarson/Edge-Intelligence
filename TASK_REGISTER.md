@@ -629,3 +629,18 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Add regression coverage for repeated identical rows on both sides, uneven side counts, single mirrored fills and resulting OHLCV trade-count/volume aggregation.
 - This is historical-data integrity only. BTC/AUD and ETH/AUD allowlists, signal gates, AI review, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger and live-trading safety flags are unchanged.
 - No live CoinSpot orders, withdrawals or transfers are submitted.
+
+
+## 2026-11-29 — Preserve CoinSpot fill multiplicity through history-window finalization
+
+- [x] Found and removed a second-stage signature `Map` deduplication in `fetchCoinSpotHistoryProgress`. The normalizer already reconciles mirrored buy/sell rows as multisets, and each accepted trade is range-checked against disjoint UTC windows; a second signature deduplication could still collapse distinct indistinguishable fills.
+- [x] Added strict normalized-trade validation and timestamp sorting that preserves equal rows, with regression coverage through OHLCV trade-count, base-volume and AUD quote-volume aggregation.
+- [x] PR #151 merged as `3838fdca899ae9887e28885ff2398d999cfbcaf0`. EDGE CI run #1765 passed: 473 tests, zero failures; JavaScript syntax, ASX research, Pages build and static artifact checks passed.
+- [x] Cloudflare Worker v209 deployed 100%: version `05dda913-b8ca-4a43-b725-a60a05d1ae65`, deployment `bee2f6bc-031e-4ec9-a4d4-0ea66031f5da`. Five-minute cron remains `*/5 * * * *`.
+- [x] Verified the deployed Worker source contains the multiplicity-preserving finalizer, retains the read-only CoinSpot endpoint allowlist, and has no reachable `coinspot-live.js` or `live-execution-guard.js` import.
+- [x] Verified an actual scheduled v209 scan at `2026-11-29T14:25:37.208Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, no scan error. BTC batch: 922 accepted trades; ETH: 180; both complete with zero partial trades and zero pending windows.
+- [x] Authenticated provider reconciliation remains `VALIDATED`: BTC 858 full-day/partition trades, ETH 172/172, zero out-of-range trades. Both markets retain 125 daily candles and 720 stored four-hour slots; 718 BTC and 715 ETH four-hour candles are validated for strategy use, with the ETH zero-trade gap explicitly confirmed and no synthetic candles.
+- [x] Account, status and history KV timestamps all match at `2026-11-29T14:25:37.208Z`; 17 account/status fields compared, zero mismatches; status is `CONSISTENT_IN_MEMORY_SNAPSHOT`.
+- [x] Both markets remain `NO_TRADE`: BTC spread 30.98 bps and ETH 48.04 bps, both within the spread ceiling, but both fail daily trend, four-hour trend, positive long-term slope and entry trigger. AI review remains `NOT_RUN` / `NOT_REQUIRED`; the three-fold shadow backtest remains deferred on scheduled scans.
+- [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance remains `INSUFFICIENT_SAMPLE`.
+- Historical-data integrity only. BTC/AUD and ETH/AUD allowlists, strategy thresholds, AI gates, 0.1% fee-per-side and 15 bps slippage model, 0.5% risk budget, 25% allocation ceiling, A$3 daily loss limit, ATR stops, read-only CoinSpot credentials and all live-trading safety flags remain unchanged. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
