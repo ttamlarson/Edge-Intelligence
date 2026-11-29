@@ -30,6 +30,37 @@ test("normalizes authenticated CoinSpot AUD completed orders and rejects other q
  assert.throws(()=>normalizeCoinSpotCompletedOrders({coin:"BTC",payload:{status:"error"}}));
 });
 
+test("preserves identical fill multiplicity while reconciling mirrored buy and sell sides", () => {
+ const fill = {
+  market: "BTC/AUD",
+  solddate: "2026-11-24T00:10:00.000Z",
+  rate: 100,
+  amount: 2,
+  total: 200
+ };
+ const mirroredTwice = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [fill, fill], sellorders: [fill, fill] }
+ });
+ assert.equal(mirroredTwice.length, 2);
+ const [bar] = aggregateCoinSpotTrades(mirroredTwice, 4 * 60 * 60 * 1000);
+ assert.equal(bar.tradeCount, 2);
+ assert.equal(bar.volume, 4);
+ assert.equal(bar.quoteVolumeAud, 400);
+
+ const unevenSides = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [fill, fill], sellorders: [fill] }
+ });
+ assert.equal(unevenSides.length, 2);
+
+ const singleMirroredFill = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [fill], sellorders: [fill] }
+ });
+ assert.equal(singleMirroredFill.length, 1);
+});
+
 test("requires explicit ISO-8601 timezone and rejects ambiguous or invalid CoinSpot timestamps", () => {
  const base = {
   market: "BTC/AUD",
