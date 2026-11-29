@@ -90,7 +90,9 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const unrealized = incompleteAsOfLedger ? null : finite(account?.unrealizedPnlAud);
   const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
-  const periodPnl = duration => hasInvalidCloseEvidence ? null : round(validTrades.reduce((sum, trade) => {
+  // A capped or as-of-inconsistent retained ledger cannot prove a complete rolling window.
+  const rollingWindowsComplete = !tradeHistoryAtLimit && !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
+  const periodPnl = duration => rollingWindowsComplete ? round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0));
@@ -154,7 +156,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
     tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
-    rollingWindowsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
+    rollingWindowsComplete,
     winningTrades: wins.length,
     losingTrades: losses.length,
     winRatePct: validTrades.length ? round(wins.length / validTrades.length * 100) : null,
