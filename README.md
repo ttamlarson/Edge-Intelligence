@@ -224,7 +224,7 @@ Because early legacy batches may have advanced with incomplete history, the firs
 
 ### CoinSpot MTF scheduled error telemetry
 
-Scheduled MTF failures are emitted as one structured JSON `COINSPOT_MTF_SCAN_ERROR` event in Cloudflare Worker logs. The event records a canonical UTC `failedAt`, a bounded diagnostic message, an optional allowlisted error code and HTTP status, and explicit `paperOnly: true` / `liveTradingEnabled: false` markers. It omits request bodies, CoinSpot credentials and signatures. An overlapping paper-sync lease remains a separate `COINSPOT_MTF_SCAN_SKIPPED` event rather than a scan error.
+Scheduled MTF failures are emitted as one structured JSON `COINSPOT_MTF_SCAN_ERROR` event in Cloudflare Worker logs. The event records a canonical UTC `failedAt`, a bounded diagnostic message, an optional allowlisted error code and HTTP status, and explicit `paperOnly: true` / `liveTradingEnabled: false` markers. Configured CoinSpot read-only keys/secrets, bearer tokens, JWT-like strings, API-key/signature/nonce fields and long hexadecimal signatures are redacted before truncation. The propagated Cron error is also replaced with this sanitized message so platform exception logs do not re-expose the original provider error. An overlapping paper-sync lease remains a separate `COINSPOT_MTF_SCAN_SKIPPED` event rather than a scan error.
 
 
 ## CoinSpot MTF AUD pair validation

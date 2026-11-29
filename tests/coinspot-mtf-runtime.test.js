@@ -612,6 +612,45 @@ test("CoinSpot MTF scheduled failures emit structured, credential-free Cron tele
 });
 
 
+test("CoinSpot MTF scheduled errors redact credentials from telemetry and propagated Cron errors", async () => {
+ const key = "coinspot-readonly-key-123456789";
+ const secret = "coinspot-readonly-secret-abcdef012345";
+ const signature = "a".repeat(128);
+ const bearer = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.eyJzaWduYXR1cmUiOiJ4eHgifQ";
+ const upstreamMessage = "upstream CoinSpot failure api_key=" + key + " secret=" + secret + " signature=" + signature + " Authorization: Bearer " + bearer;
+ const env = {
+  EDGE_KV: { get: async () => { throw new Error(upstreamMessage); } },
+  COINSPOT_READONLY_KEY: key,
+  COINSPOT_READONLY_SECRET: secret
+ };
+ const originalError = console.error;
+ const errorEvents = [];
+ console.error = (...args) => errorEvents.push(args.join(" "));
+ let pending;
+ const ctx = { waitUntil: promise => { pending = promise; } };
+ try {
+  await worker.scheduled({ scheduledTime: Date.parse("2026-11-25T09:15:00.000Z") }, env, ctx);
+  assert.ok(pending instanceof Promise);
+  await assert.rejects(pending, error => {
+   const message = String(error?.message || error);
+   return message.includes("upstream CoinSpot failure") &&
+    ![key, secret, signature, bearer].some(value => message.includes(value));
+  });
+  assert.equal(errorEvents.length, 1);
+  const event = JSON.parse(errorEvents[0]);
+  const serialized = JSON.stringify(event);
+  assert.equal(event.event, "COINSPOT_MTF_SCAN_ERROR");
+  assert.equal(event.paperOnly, true);
+  assert.equal(event.liveTradingEnabled, false);
+  assert.ok(event.message.length <= 220);
+  assert.ok(event.message.includes("[REDACTED]") || event.message.includes("[REDACTED_HEX]") || event.message.includes("[REDACTED_TOKEN]"));
+  for (const value of [key, secret, signature, bearer]) assert.equal(serialized.includes(value), false);
+  for (const value of [key, secret, signature, bearer]) assert.equal(event.message.includes(value), false);
+ } finally {
+  console.error = originalError;
+ }
+});
+
 test("CoinSpot MTF readiness counts only completed candles and exposes stored partial bars", async () => {
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const now="2026-11-25T12:00:00.000Z";

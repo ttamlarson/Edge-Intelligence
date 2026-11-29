@@ -550,3 +550,11 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Add a regression test that injects a KV read failure, validates the structured event and proves the configured CoinSpot read-only key and secret are absent from the log payload.
 - [x] Document the Cloudflare Observability event and operator smoke-check.
 - This is observability-only. It does not change history retrieval, signal evaluation, AI approval, paper ledger contents, fee/slippage, position sizing, stops, loss limits, CoinSpot permissions or live-trading safety flags.
+
+
+## 2026-11-29 — CoinSpot MTF scheduled error redaction
+
+- [x] Redact configured CoinSpot read-only credentials and common bearer/API-key/signature/nonce/JWT/long-hex token patterns from scheduled scan diagnostics.
+- [x] Propagate only a sanitized Error to Cloudflare Cron Events while preserving the failure outcome and allowlisted code/status.
+- [x] Add a regression test proving both structured telemetry and the propagated Cron error omit injected key, secret, HMAC-signature and bearer-token values.
+- No history, strategy, AI, ledger, fee/slippage, sizing, stop, loss-limit, exchange permission or live-trading safety setting was changed.

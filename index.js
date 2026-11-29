@@ -2624,6 +2624,23 @@ async function handle(request, env, ctx) {
   return reply({ error: "Not found" }, 404);
 }
 
+function sanitizeCoinSpotMtfErrorMessage(error, env = {}) {
+  let message = String(error?.message || error || "Unknown CoinSpot MTF scan error");
+  for (const secret of [env.COINSPOT_READONLY_KEY, env.COINSPOT_READONLY_SECRET]) {
+    if (typeof secret === "string" && secret.length >= 4) {
+      message = message.split(secret).join("[REDACTED]");
+    }
+  }
+  return message
+    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\b(authorization|x-api-key|x-signature|api[_ -]?key|api[_ -]?secret|signature|sign|hmac|nonce)\s*[:=]\s*["']?[^,\s;"']+/gi, "$1=[REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]")
+    .replace(/\b[a-f0-9]{64,}\b/gi, "[REDACTED_HEX]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 220);
+}
+
 function isCoinSpotMtfScheduleSlot(event, env) {
   if (!env.EDGE_KV || !env.COINSPOT_READONLY_KEY || !env.COINSPOT_READONLY_SECRET) return false;
   const scheduledTime = Number(event?.scheduledTime);
@@ -2774,19 +2791,25 @@ export default {
           }));
           return null;
         }
-        const message = String(error?.message || error).replace(/\s+/g, " ").slice(0, 220);
+        const message = sanitizeCoinSpotMtfErrorMessage(error, env);
         const errorCode = typeof error?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(error.code)
           ? error.code : null;
+        const statusCode = Number.isInteger(error?.status) ? error.status : null;
         console.error(JSON.stringify({
           event: "COINSPOT_MTF_SCAN_ERROR",
           failedAt: new Date().toISOString(),
           errorCode,
-          statusCode: Number.isInteger(error?.status) ? error.status : null,
+          statusCode,
           message,
           paperOnly: true,
           liveTradingEnabled: false
         }));
-        throw error;
+        // Cloudflare Cron Events also retain thrown error messages. Re-throw a
+        // sanitized error so a provider exception cannot leak credentials there.
+        const sanitizedError = new Error(message);
+        if (errorCode) sanitizedError.code = errorCode;
+        if (statusCode !== null) sanitizedError.status = statusCode;
+        throw sanitizedError;
       });
       ctx.waitUntil(scan);
       return;
