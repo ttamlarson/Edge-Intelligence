@@ -765,4 +765,12 @@ Updated after local implementation and automated verification on `edge-productio
 
 - [x] Harden `aggregateCoinSpotTrades` to validate and sort normalized trades by their timestamp before assigning candle open and close. This preserves fill multiplicity while making OHLC independent of provider-array or caller ordering.
 - [x] Add a regression test with deliberately unsorted fills; assert chronological open/close, high/low, base volume, AUD quote volume and trade count.
-- [ ] Await PR CI, merge and production deployment verification. No strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, CoinSpot permissions, paper ledger or live-trading safety flags changed.
+- [x] PR #162 merged as `672f1f0d617bfbfb9b89ae862df7e0981db22605`; the chronological OHLC aggregation fix is on main.
+- [x] PR CI #1850 and main CI #1851 passed **483 tests, zero failures**; JavaScript syntax, ASX research and Pages artifact checks passed.
+- [x] Cloudflare Pages production deployment `e94076b7-22f1-4f87-87d2-71009dc5bdc8` succeeded for the merged commit.
+- [x] Cloudflare Worker v219 deployed at 100%: version `56164e27-3c02-48de-a2b6-815c822c2d2e`, deployment `2de036f3-bd61-4b22-93f4-8aec855867fc`; five-minute cron retained.
+- [x] Actual v219 scheduled scan at `2026-11-29T23:15:37.186Z` completed with `COLLECTING_LIVE_DAY`, 10 history requests, BTC/AUD 1,232 accepted trades and ETH/AUD 202; both batches complete with zero partial records and zero pending windows.
+- [x] BTC/AUD and ETH/AUD retained 125 daily and 720 four-hour candles each; signal windows contain 240 actual candles. BTC is contiguous; ETH retains one independently confirmed zero-trade interval. Provider reconciliation remains authenticated and matched (BTC 858/858; ETH 172/172; zero out-of-range trades).
+- [x] Persisted account, status and history timestamps match at `2026-11-29T23:15:37.186Z`; `historySyncConsistency=CONSISTENT_IN_MEMORY_SNAPSHOT`; no last error. No scan-error or sync-skip events in the checked post-deployment window.
+- [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, zero open/closed trades, A$0 fees (complete). BTC fails daily/four-hour trend, long-slope and entry-trigger gates; ETH fails those plus liquidity. Both remain `NO_TRADE`; AI review is correctly `NOT_REQUIRED` because no deterministic candidate qualified.
+- [x] Paper-only remains true; live trading remains disabled; CoinSpot credentials remain read-only; coordinator exposes only paper-sync acquire/release; no real orders, cancellations, withdrawals or transfers submitted. No risk parameters or live-trading safety flags changed.
