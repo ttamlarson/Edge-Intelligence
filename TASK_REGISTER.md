@@ -510,4 +510,4 @@ Updated after local implementation and automated verification on `edge-productio
 - Regression tests added for Sydney 17:00 close timing in standard/daylight time, malformed numeric OHLC, incomplete benchmark coverage, post-exit close accounting and adverse drawdown ordering.
 - Validation boundary: source changes are isolated on `edge-asx-walkforward-integrity-20261129`; CI, syntax checks and Pages build must pass before merge or deployment. No source/licensing verification or profitability claim is implied.
 - All changes are historical research and simulated paper-only behavior. Existing localStorage keys, portfolio ledgers and Worker KV records are not reset or migrated.
-- Cloudflare Pages project build configuration now runs `npm run build:pages` and publishes `dist`; verify the branch preview build before merge. Production branch remains `main`.
+- [x] Cloudflare Pages project build configuration is persisted as `npm run build:pages` with `dist` as the output directory; the next branch preview must confirm the Cloudflare-side build. Production branch remains `main`.
