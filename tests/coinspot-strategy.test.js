@@ -1,6 +1,7 @@
 import test from "node:test";import assert from "node:assert/strict";import {validateCoinSpotCandles,backtestCoinSpotTrend,walkForwardCoinSpotTrend} from "../coinspot-strategy.js";
 const candles=Array.from({length:400},(_,i)=>{const close=100+i*.08+Math.sin(i/5)*.7;return {timestamp:new Date(Date.UTC(2025,0,1,i)).toISOString(),open:close-.1,high:close+.5,low:close-.5,close,volume:100+i};});
 test("validates minimum history and OHLCV integrity",()=>{assert.throws(()=>validateCoinSpotCandles(candles.slice(0,299)));assert.equal(validateCoinSpotCandles(candles).length,400);const bad=candles.map(x=>({...x}));bad[3].high=1;assert.throws(()=>validateCoinSpotCandles(bad));});
+test("rejects coerced crypto OHLCV strings, booleans and arrays",()=>{for(const invalid of ["100",true,[100]]){const bad=candles.map(x=>({...x}));bad[10].close=invalid;assert.throws(()=>validateCoinSpotCandles(bad),/invalid or unordered OHLCV/i);}});
 test("backtest uses 100 AUD, split samples and explicit trading costs",()=>{const x=backtestCoinSpotTrend({candles});assert.equal(x.startingCapitalAud,100);assert.equal(x.liveTradingEnabled,false);assert.ok(x.inSample);assert.ok(x.outOfSample);assert.equal(x.costs.feeRate,.001);assert.equal(x.sample.minimumOutOfSampleTrades,30);assert.equal(x.sample.outOfSampleCandles,400-x.splitIndex);assert.ok(x.outOfSample.evaluatedBars>0);assert.ok(x.outOfSample.skipped.trendFilter>=0);assert.ok(x.outOfSample.dateRange.from);assert.ok(x.outOfSample.dateRange.to);});
 test("rejects unsupported starting capital and invalid parameters",()=>{assert.throws(()=>backtestCoinSpotTrend({candles,startingCapitalAud:500}));assert.throws(()=>backtestCoinSpotTrend({candles,spreadBps:-1}));});
 
@@ -20,6 +21,13 @@ test("crypto walk-forward uses fixed chronological folds and separate virtual ca
  assert.equal(result.folds[0].testStartAt,candles[240].timestamp);
  assert.equal(result.summary.assessment,"INSUFFICIENT_OUT_OF_SAMPLE_TRADES");
  assert.ok(result.folds.every(fold=>fold.endingEquityQuote>=0));
+ assert.equal(result.summary.benchmarkCoverage.complete,true);
+ assert.equal(result.summary.benchmarkCoverage.validFoldCount,3);
+ assert.equal(result.summary.maxFoldMaxDrawdownPct,Math.max(...result.folds.map(fold=>fold.maxDrawdownPct)));
+ const trade=result.folds.flatMap(fold=>fold.tradesDetail)[0];
+ assert.ok(trade?.signalAt && trade?.signalAvailableAt && trade?.entryAt);
+ assert.equal(Date.parse(trade.signalAvailableAt)-Date.parse(trade.signalAt),3600000);
+ assert.equal(trade.signalAvailableAt,trade.entryAt);
 });
 
 
@@ -30,6 +38,14 @@ test("crypto buy-and-hold benchmark scales capital and reports account return pe
   startingCapital:500,now
  });
  assert.equal(result.startingCapital,500);
+ for(const fold of result.folds){
+  assert.equal(fold.startingCapitalQuote,500);
+  assert.equal(fold.dailyLossLimitQuote,15);
+  assert.equal(fold.allocationCapQuote,250);
+  assert.equal(fold.cashReserveQuote,250);
+  assert.equal(fold.returnPct,Math.round((fold.endingEquityQuote-500)/500*100*100)/100);
+  assert.ok(Math.abs(fold.endingEquityQuote-(500+fold.netPnlQuote))<=0.02);
+ }
  const benchmark=result.folds[0].benchmark;
  assert.equal(benchmark.startingCapitalQuote,500);
  assert.equal(benchmark.allocationPct,50);
@@ -58,6 +74,7 @@ test("crypto walk-forward rejects future, incomplete and discontinuous hourly da
  assert.throws(()=>walkForwardCoinSpotTrend({
   candles:gap,market:"BTCUSDT",source:"fixture",now:Date.parse("2026-11-25T08:05:00.000Z")
  }),/contiguous hourly/i);
+ assert.throws(()=>backtestCoinSpotTrend({candles:gap}),/contiguous hourly/i);
 });
 
 test("crypto walk-forward does not let later folds alter earlier results", () => {
