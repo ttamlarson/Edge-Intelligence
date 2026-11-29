@@ -1026,8 +1026,8 @@ test("CoinSpot MTF scheduled telemetry exposes deterministic gate and history bl
  const probeMarket=coin=>{
   const tradeCount=coin==="BTC"?606:112,half=tradeCount/2;
   const variants=(buy,sell,count)=>[
-   {format:"date",rawBuyOrders:0,rawSellOrders:0,validAudTrades:0,outOfRangeTrades:0},
    {format:"epoch",rawBuyOrders:0,rawSellOrders:0,validAudTrades:0,outOfRangeTrades:0},
+   {format:"epoch-string",rawBuyOrders:0,rawSellOrders:0,validAudTrades:0,outOfRangeTrades:0},
    {format:"epoch-ms",rawBuyOrders:buy,rawSellOrders:sell,validAudTrades:count,outOfRangeTrades:0}
   ];
   return {
