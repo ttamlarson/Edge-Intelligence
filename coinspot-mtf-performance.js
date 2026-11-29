@@ -7,11 +7,26 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const clock = now instanceof Date ? now.getTime() : Date.parse(now);
   if (!Number.isFinite(clock)) throw new Error("Invalid performance calculation time.");
   const trades = Array.isArray(account?.closedTrades) ? account.closedTrades : [];
-  const validTrades = trades.filter(trade => {
-    if (!trade || typeof trade.closedAt !== "string" || typeof trade.pnlAud !== "number" || !Number.isFinite(trade.pnlAud)) return false;
-    const closedAt = Date.parse(trade.closedAt);
-    return Number.isFinite(closedAt) && new Date(closedAt).toISOString() === trade.closedAt && closedAt <= clock;
+  const tradeValidation = trades.map(trade => {
+    const hasFiniteNetPnl = typeof trade?.pnlAud === "number" && Number.isFinite(trade.pnlAud);
+    const hasValidEntryFee = typeof trade?.entryFeeAud === "number" &&
+      Number.isFinite(trade.entryFeeAud) && trade.entryFeeAud >= 0;
+    const hasValidExitFee = typeof trade?.exitFeeAud === "number" &&
+      Number.isFinite(trade.exitFeeAud) && trade.exitFeeAud >= 0;
+    const hasCanonicalCloseTime = typeof trade?.closedAt === "string";
+    const closedAt = hasCanonicalCloseTime ? Date.parse(trade.closedAt) : NaN;
+    const valid = Boolean(trade && hasFiniteNetPnl && hasValidEntryFee && hasValidExitFee &&
+      hasCanonicalCloseTime && Number.isFinite(closedAt) &&
+      new Date(closedAt).toISOString() === trade.closedAt);
+    return { trade, valid, closedAt };
   });
+  // Fee evidence is mandatory for a closed MTF trade. Do not turn malformed
+  // strings, booleans or arrays into zero-cost fills in the performance view.
+  const validTrades = tradeValidation
+    .filter(item => item.valid && item.closedAt <= clock)
+    .map(item => item.trade);
+  const invalidClosedTradeCount = tradeValidation.filter(item => !item.valid).length;
+  const futureClosedTradeCount = tradeValidation.filter(item => item.valid && item.closedAt > clock).length;
   const pnl = validTrades.map(trade => trade.pnlAud);
   const wins = pnl.filter(value => value > 0);
   const losses = pnl.filter(value => value < 0);
@@ -29,7 +44,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0));
-  const fees = validTrades.reduce((sum, trade) => sum + finite(trade.entryFeeAud) + finite(trade.exitFeeAud), 0);
+  const fees = validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0);
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
   const rankedTrades = validTrades.filter(trade =>
     Number.isInteger(trade.candidateRank) &&
@@ -56,10 +71,13 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     };
   }).filter(Boolean);
   const paperTradeFeedback = {
-    status: rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
+    status: invalidClosedTradeCount > 0 ? "INCOMPLETE_LEDGER_DATA" :
+      rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
     sampleCount: rankedTrades.length,
     sampleBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
-    sampleComplete: !tradeHistoryAtLimit,
+    sampleComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
+    invalidClosedTradeCount,
+    futureClosedTradeCount,
     byEntryModel,
     interpretation: "Entry-model outcomes and recorded spread/risk usage are descriptive paper-trade feedback only; they do not establish a causal edge, calibrated prediction or profitability."
   };
@@ -73,9 +91,15 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     netPnlAud: round(realized + unrealized),
     returnPct: startingCapital > 0 ? round((equity / startingCapital - 1) * 100) : null,
     closedTrades: validTrades.length,
+    retainedClosedTradeRecords: trades.length,
+    invalidClosedTradeCount,
+    futureClosedTradeCount,
+    performanceDataIntegrityStatus: invalidClosedTradeCount > 0
+      ? "INVALID_RETAINED_CLOSES_EXCLUDED" : "VALIDATED_RETAINED_CLOSES",
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
-    rollingWindowsComplete: !tradeHistoryAtLimit,
+    tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
+    rollingWindowsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
     winningTrades: wins.length,
     losingTrades: losses.length,
     winRatePct: validTrades.length ? round(wins.length / validTrades.length * 100) : null,
@@ -89,7 +113,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     rolling7dPnlAud: periodPnl(7 * 24 * 60 * 60 * 1000),
     rolling30dPnlAud: periodPnl(30 * 24 * 60 * 60 * 1000),
     openPosition: Boolean(account?.openPosition),
-    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL; TRADE_STATISTICS_AND_FEES_USE_RETAINED_CLOSED_TRADES",
+    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL; TRADE_STATISTICS_AND_FEES_USE_VALIDATED_RETAINED_CLOSED_TRADES",
     equityCurve: null
   };
 }
