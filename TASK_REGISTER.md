@@ -663,3 +663,22 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Actual paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, zero open/closed trades and A$0 fees; performance `INSUFFICIENT_SAMPLE`.
 - [ ] Production browser-session Cloudflare Access smoke test remains outstanding; Access policies were inspected as operator-email-only, but no authenticated owner browser session was available to this run.
 - No history, candles, signal thresholds, AI gates, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger or live-trading safety flags were changed. All exchange permissions remain read-only; no real orders, cancellations, withdrawals or transfers are submitted.
+
+
+## 2026-11-29 — Strict numeric parsing for CoinSpot public market data
+
+- [x] Replace permissive JavaScript `Number()` coercion in `coinspot.js` with a strict finite JSON-number / decimal-string parser. Boolean, array, object, whitespace-only, hexadecimal and non-finite values are rejected for bid/ask/last, spread calculations and completed-trade numeric fields.
+- [x] Keep valid decimal strings supported; malformed recent completed-trade rows are excluded instead of being converted into misleading prices, quantities or AUD totals.
+- [x] Add regression tests for invalid quote fields, invalid spread inputs, malformed trade fields and valid decimal strings.
+- [x] PR #154 merged as `12505dcae8c8cb545d9d5a69a826f3bf52c8efe6`.
+- [x] Main GitHub EDGE CI run #1799 passed: 476 tests, zero failures; JavaScript syntax, ASX research, Pages build and deployment artifact checks passed. PR-head CI also passed all 476 tests.
+- [x] Cloudflare Worker deployment #235 succeeded: deployment `b88f1f16-9a95-476a-92ba-f88e3152c19f`, version `70518517-4a32-4fab-a7e3-3ab7927303e2`, 100% production allocation; five-minute cron remains `*/5 * * * *`.
+- [x] Cloudflare Pages production deployment `76c61c03-0513-47f7-811a-95c59b6475ba` succeeded for the merged main commit.
+- [x] Inspected the deployed Worker bundle: strict CoinSpot numeric parser is present; no `coinspot-live.js` or `live-execution-guard.js` module is included.
+- [x] Verified an actual scheduled scan on the deployed Worker version at `2026-11-29T16:10:37.193Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, and no last error. Cloudflare telemetry identifies the invocation's script version as `70518517-4a32-4fab-a7e3-3ab7927303e2`; zero `COINSPOT_MTF_SCAN_ERROR` and zero `COINSPOT_MTF_SCAN_SKIPPED` events were observed in the checked 16:00–16:20 UTC window.
+- [x] Latest completed CoinSpot history batches: BTC/AUD 946 accepted trades and ETH/AUD 184; both complete with zero partial records and zero pending windows. Retained history has 125 daily candles per market, 719 validated BTC four-hour candles and 715 validated ETH four-hour candles; both signal windows contain 240 actual intervals. BTC is contiguous; ETH has one confirmed zero-trade interval in its signal window. Unverified daily/four-hour history days: zero.
+- [x] Authenticated provider reconciliation remains valid from `2026-11-29T13:15:37.222Z`: BTC 858 full-day/partition trades, ETH 172/172, zero out-of-range records. Next 24-hour revalidation is due around `2026-11-30T13:15:37Z`.
+- [x] Account, status and history KV timestamps match at `2026-11-29T16:10:37.193Z`; status reports `CONSISTENT_IN_MEMORY_SNAPSHOT`, zero pending history windows and no last error.
+- [x] Both markets remain `NO_TRADE`: BTC spread 9.64 bps but fails daily trend, four-hour trend and positive long-term slope; ETH spread 78.58 bps (above the 50 bps ceiling) and fails those same trend gates plus liquidity. AI review remains `NOT_REQUIRED`; scheduled three-fold shadow research remains deferred.
+- [x] Paper ledger remains A$100.00 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance integrity is `VALIDATED_RETAINED_CLOSES`; sample remains insufficient.
+- Numeric-normalization hardening only. No CoinSpot permissions, strategy thresholds, AI gates, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger, or live-trading safety flags were changed. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
