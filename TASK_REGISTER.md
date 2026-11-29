@@ -577,3 +577,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Ensure the dashboard renders unavailable rolling P&L as an em dash and withholds headline account metrics for incomplete as-of snapshots.
 - [x] Add `coinspot-mtf-performance.js` to the Worker deployment path filter so future reporting-only changes cannot be merged without triggering a Worker deployment.
 - The change is reporting/deployment integrity only. Strategy gates, CoinSpot data selection, fees, slippage, sizing, stops, daily loss limits, paper-ledger writes and live-trading safety flags are unchanged. No real orders, withdrawals or transfers are submitted.
+
+## 2026-11-29 — Paper-only CoinSpot Worker deployment boundary
+
+- [x] Extend Durable Object negative-route tests to reject order placement, withdrawal and transfer paths without mutating coordinator storage.
+- [x] Extend public Worker route tests to reject CoinSpot live-order, order, withdrawal and transfer paths without invoking the Durable Object.
+- [x] Add a deployment-boundary regression test that keeps Wrangler's production entrypoint on \`index.js\`, excludes the dormant \`coinspot-live.js\` and \`live-execution-guard.js\` helpers from the Worker import graph, and pins the CoinSpot private API allowlist to read-only endpoints.
+- [x] GitHub EDGE CI run #1728: 470 tests passed, zero failures; JavaScript syntax checks, ASX research checks, Pages build and artifact upload passed.
+- Test-only hardening. No production source, secrets, bindings, CoinSpot permissions, paper ledger, strategy thresholds, fees, slippage, sizing, stops, loss limits or live-trading safety flags changed. No real orders, withdrawals or transfers were submitted.
+- No Worker or Pages deployment was required because the production application bundle was unchanged; the existing production Worker remains on its verified paper-only entrypoint.
