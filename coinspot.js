@@ -1,5 +1,14 @@
 // CoinSpot public V2 market-data normalization. No credentials and no order execution.
-const finite = value => value === null || value === undefined || value === "" ? null : Number.isFinite(Number(value)) ? Number(value) : null;
+// Accept only JSON numbers or explicit decimal strings; never rely on Number()
+// coercion for booleans, arrays, whitespace, hexadecimal text or other objects.
+const finite = value => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (!/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+};
 export function calculateCoinSpotSpreadBps(bid, ask) {
   const normalizedBid = finite(bid), normalizedAsk = finite(ask);
   if (!Number.isFinite(normalizedBid) || !Number.isFinite(normalizedAsk) ||
