@@ -16,3 +16,33 @@ test("CoinSpot spread rejects invalid or crossed quotes",()=>{
  assert.throws(()=>calculateCoinSpotSpreadBps(0,1),/valid/);
  assert.throws(()=>calculateCoinSpotSpreadBps(2,1),/valid/);
 });
+
+test("CoinSpot quote and spread parsers reject JavaScript-coercible non-decimal values",()=>{
+ const invalid=[true,false,[99000],{},"0x18318"," ","Infinity","NaN",NaN,Infinity];
+ for(const value of invalid){
+  assert.throws(()=>calculateCoinSpotSpreadBps(value,99100),/valid/,String(value)+" as bid");
+  assert.throws(()=>calculateCoinSpotSpreadBps(99000,value),/valid/,String(value)+" as ask");
+  for(const field of ["bid","ask","last"]){
+   const prices={...latest.prices,[field]:value};
+   assert.throws(()=>normalizeCoinSpotMarket({coin:"BTC",latest:{status:"ok",prices},trades}),/bid\\/ask\\/last/,String(value)+" as "+field);
+  }
+ }
+});
+
+test("CoinSpot normalizer accepts explicit decimal strings and ignores coercible malformed trade fields",()=>{
+ const normalized=normalizeCoinSpotMarket({
+  coin:"BTC",
+  latest:{status:"ok",prices:{bid:"99000.00",ask:"99100",last:"99050.5"}},
+  trades:{status:"ok",orders:[
+   {market:"BTC/AUD",solddate:"2026-11-18T00:00:00.000Z",rate:"99000",amount:"0.001",total:"99"},
+   {market:"BTC/AUD",solddate:"2026-11-18T00:01:00.000Z",rate:true,amount:0.001,total:99},
+   {market:"BTC/AUD",solddate:"2026-11-18T00:02:00.000Z",rate:99000,amount:[0.001],total:99},
+   {market:"BTC/AUD",solddate:"2026-11-18T00:03:00.000Z",rate:99000,amount:0.001,total:"0x63"}
+  ]}
+ });
+ assert.equal(normalized.bid,99000);
+ assert.equal(normalized.ask,99100);
+ assert.equal(normalized.last,99050.5);
+ assert.equal(normalized.completedTradesCount,1);
+ assert.equal(normalized.completedTrades[0].totalAud,99);
+});
