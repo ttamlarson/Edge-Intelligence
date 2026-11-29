@@ -54,6 +54,9 @@ test("uses cumulative ledger realized P&L when the retained trade history reache
   assert.equal(p.tradeHistoryAtLimit,true);
   assert.equal(p.tradeStatisticsBasis,"LATEST_200_RETAINED_CLOSED_TRADES");
   assert.equal(p.rollingWindowsComplete,false);
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.feesPaidAud,40);
 });
 test("reports descriptive MTF paper-trade feedback by entry model and captured risk/cost metrics",()=>{
@@ -134,6 +137,10 @@ test("excludes future-dated closes from the as-of sample without classifying the
   assert.equal(p.returnPct,null);
   assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_AS_OF_SAMPLE");
   assert.equal(p.tradeStatisticsComplete,false);
+  assert.equal(p.rollingWindowsComplete,false);
+  assert.equal(p.rolling24hPnlAud,null);
+  assert.equal(p.rolling7dPnlAud,null);
+  assert.equal(p.rolling30dPnlAud,null);
   assert.equal(p.paperTradeFeedback.sampleComplete,false);
 });
 
