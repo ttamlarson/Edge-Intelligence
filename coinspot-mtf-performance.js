@@ -44,10 +44,40 @@ function hasValidClosedTradeCostEvidence(trade) {
   return true;
 }
 
+function hasValidOpenPositionCostEvidence(position) {
+  const quantity = position?.quantity;
+  const entryPrice = position?.entryPrice;
+  const entryFeeAud = position?.entryFeeAud;
+  const notionalAud = position?.notionalAud;
+  const entryCost = position?.entryCost;
+  if (!positiveFinite(quantity) || !positiveFinite(entryPrice) ||
+      !Number.isFinite(entryFeeAud) || entryFeeAud < 0 ||
+      !positiveFinite(notionalAud) || !positiveFinite(entryCost)) return false;
+
+  const expectedNotionalAud = quantity * entryPrice;
+  const expectedEntryFeeAud = round(expectedNotionalAud * MTF_PAPER_CONFIG.feeRate);
+  if (!withinMoneyTolerance(entryFeeAud, expectedEntryFeeAud) ||
+      Math.abs(notionalAud - expectedNotionalAud) > 0.02 ||
+      Math.abs(entryCost - (notionalAud + entryFeeAud)) > 0.02) return false;
+
+  const costModelVersion = position.costModelVersion ?? null;
+  const hasReferenceAsk = position.referenceAsk !== undefined && position.referenceAsk !== null;
+  if (costModelVersion !== null && costModelVersion !== 1) return false;
+  if (costModelVersion === 1 || hasReferenceAsk) {
+    if (!positiveFinite(position.referenceAsk) ||
+        !withinPriceTolerance(entryPrice,
+          position.referenceAsk * (1 + MTF_PAPER_CONFIG.slippageBps / 10000))) return false;
+  }
+  return true;
+}
+
 export function calculateMtfPaperPerformance(account, now = new Date()) {
   const clock = now instanceof Date ? now.getTime() : Date.parse(now);
   if (!Number.isFinite(clock)) throw new Error("Invalid performance calculation time.");
   const trades = Array.isArray(account?.closedTrades) ? account.closedTrades : [];
+  const openPosition = account?.openPosition ?? null;
+  const invalidOpenPositionCostEvidence = Boolean(openPosition) &&
+    !hasValidOpenPositionCostEvidence(openPosition);
   const tradeValidation = trades.map(trade => {
     const hasFiniteNetPnl = typeof trade?.pnlAud === "number" && Number.isFinite(trade.pnlAud);
     const hasValidEntryFee = typeof trade?.entryFeeAud === "number" &&
@@ -77,7 +107,8 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const tradeHistoryAtLimit = trades.length >= 200;
   const hasInvalidCloseEvidence = invalidClosedTradeCount > 0;
   const hasFutureCloseEvidence = futureClosedTradeCount > 0;
-  const incompleteAsOfLedger = hasInvalidCloseEvidence || hasFutureCloseEvidence;
+  const incompleteAsOfLedger = hasInvalidCloseEvidence || hasFutureCloseEvidence ||
+    invalidOpenPositionCostEvidence;
   // A future-dated close can already be included in cumulative realized P&L
   // and the account equity snapshot. Invalid closes have the same problem:
   // neither headline value can be safely reconciled. Withhold all headline
@@ -91,13 +122,18 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
   // A capped or as-of-inconsistent retained ledger cannot prove a complete rolling window.
-  const rollingWindowsComplete = !tradeHistoryAtLimit && !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
+  const rollingWindowsComplete = !tradeHistoryAtLimit && !hasInvalidCloseEvidence &&
+    !hasFutureCloseEvidence && !invalidOpenPositionCostEvidence;
   const periodPnl = duration => rollingWindowsComplete ? round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0)) : null;
+  // An open position has already incurred its entry fee even though its exit
+  // fee is not yet known. Include that paid fee only when the open fill reconciles
+  // to the configured fee and slippage model.
   const fees = incompleteAsOfLedger ? null :
-    validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0);
+    validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0) +
+      (openPosition ? openPosition.entryFeeAud : 0);
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
   const rankedTrades = validTrades.filter(trade =>
     Number.isInteger(trade.candidateRank) &&
@@ -124,12 +160,13 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     };
   }).filter(Boolean);
   const paperTradeFeedback = {
-    status: invalidClosedTradeCount > 0 ? "INCOMPLETE_LEDGER_DATA" :
+    status: invalidClosedTradeCount > 0 || invalidOpenPositionCostEvidence ? "INCOMPLETE_LEDGER_DATA" :
       futureClosedTradeCount > 0 ? "INCOMPLETE_AS_OF_SAMPLE" :
         rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
     sampleCount: rankedTrades.length,
     sampleBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
-    sampleComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
+    sampleComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 &&
+      futureClosedTradeCount === 0 && !invalidOpenPositionCostEvidence,
     invalidClosedTradeCount,
     futureClosedTradeCount,
     byEntryModel,
@@ -150,9 +187,12 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     futureClosedTradeCount,
     performanceDataIntegrityStatus: invalidClosedTradeCount > 0
       ? "INVALID_RETAINED_CLOSES_EXCLUDED"
-      : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED" : "VALIDATED_RETAINED_CLOSES",
+      : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED"
+        : invalidOpenPositionCostEvidence ? "INVALID_OPEN_POSITION_COSTS" : "VALIDATED_RETAINED_CLOSES",
     asOfSnapshotStatus: invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
-      futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES" : "CURRENT",
+      futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES"
+        : invalidOpenPositionCostEvidence ? "INCOMPLETE_OPEN_POSITION_COSTS" : "CURRENT",
+    invalidOpenPositionCostEvidence,
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
     tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
@@ -169,8 +209,8 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     rolling24hPnlAud: periodPnl(24 * 60 * 60 * 1000),
     rolling7dPnlAud: periodPnl(7 * 24 * 60 * 60 * 1000),
     rolling30dPnlAud: periodPnl(30 * 24 * 60 * 60 * 1000),
-    openPosition: Boolean(account?.openPosition),
-    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_ARE_VALID_AND_NOT_FUTURE_DATED; TRADE_STATISTICS_AND_FEES_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES",
+    openPosition: Boolean(openPosition),
+    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_AND_OPEN_POSITION_COST_EVIDENCE_ARE_VALID; TRADE_STATISTICS_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES; FEES_INCLUDE_VALIDATED_CLOSED_TRADE_FEES_PLUS_ANY_VALIDATED_OPEN_POSITION_ENTRY_FEE",
     equityCurve: null
   };
 }
