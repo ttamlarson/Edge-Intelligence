@@ -135,7 +135,7 @@ test("merges updates by candle timestamp and keeps the newest bounded history",(
  const base={open:1,high:2,low:1,close:2,volume:1};
  const merged=mergeCoinSpotCandles(
   [{...base,timestamp:"2026-11-23T00:00:00Z"},{...base,timestamp:"2026-11-24T00:00:00Z"}],
-  [{...base,close:3,timestamp:"2026-11-24T00:00:00Z"},{...base,timestamp:"2026-11-25T00:00:00Z"}],2
+  [{...base,high:3,close:3,timestamp:"2026-11-24T00:00:00Z"},{...base,timestamp:"2026-11-25T00:00:00Z"}],2
  );
  assert.equal(merged.length,2);
  assert.equal(merged[0].close,3);
