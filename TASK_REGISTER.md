@@ -682,3 +682,20 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Both markets remain `NO_TRADE`: BTC spread 9.64 bps but fails daily trend, four-hour trend and positive long-term slope; ETH spread 78.58 bps (above the 50 bps ceiling) and fails those same trend gates plus liquidity. AI review remains `NOT_REQUIRED`; scheduled three-fold shadow research remains deferred.
 - [x] Paper ledger remains A$100.00 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance integrity is `VALIDATED_RETAINED_CLOSES`; sample remains insufficient.
 - Numeric-normalization hardening only. No CoinSpot permissions, strategy thresholds, AI gates, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger, or live-trading safety flags were changed. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
+
+
+## 2026-11-29 — Withhold fee totals for incomplete MTF as-of ledgers
+
+- [x] Found that malformed retained closes correctly withheld cumulative fee totals, but a future-dated retained close only withheld headline account values and rolling P&L; `feesPaidAud` still returned the partial sum of past closes.
+- [x] Changed `calculateMtfPaperPerformance` to withhold cumulative fees whenever the as-of ledger is incomplete due to either malformed or future-dated close evidence.
+- [x] Extended the future-dated close regression test to require `feesPaidAud: null`; PR #155 merged as `cd8fa3491082ce4c0b9ac8c5a08a9db8aa891f7e`.
+- [x] EDGE CI run #1804 passed: 476 tests, zero failures; syntax checks, ASX research checks, Pages build and deployment artifact checks passed.
+- [x] Cloudflare Worker v212 deployed at 100%: version `5dd1bb0f-2cff-4977-a7c3-5d5098a5070e`, deployment `b394cbb6-6b47-458e-a369-5211742fa133`. Deployed bundle inspection confirmed the new incomplete-as-of fee guard, the read-only CoinSpot allowlist, and no live-execution module or order/withdrawal/transfer endpoint markers.
+- [x] Cloudflare Pages production deployment `282ce0de-9e20-4c14-bbff-121eeb8b8528` completed successfully for the merged commit.
+- [x] Verified an actual scheduled Worker v212 MTF scan at `2026-11-29T17:10:37.247Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, BTC 958 accepted trades and ETH 184, both batches complete with zero partial records and zero pending windows; no scan error.
+- [x] Persisted account, status and history timestamps all match at `2026-11-29T17:10:37.247Z`; KV sync timestamps reconcile exactly.
+- [x] Both markets retain 125 validated daily candles and 720 stored four-hour slots. BTC has 719 validated four-hour candles and a contiguous 240-candle signal window. ETH has 715 validated four-hour candles and a 240-candle signal window with one independently confirmed zero-trade interval. Both have zero unverified daily/four-hour history days.
+- [x] Last authenticated provider reconciliation remains within its 24-hour freshness window: BTC 858 full-day/partition trades, ETH 172/172, zero out-of-range trades. Next revalidation is due around `2026-11-30T13:15:37Z`.
+- [x] Both markets remain `NO_TRADE`: BTC spread 37.61 bps but fails daily trend, four-hour trend and positive long-term slope; ETH spread 80.70 bps and fails the same trend gates plus liquidity. AI review remains not required because neither market has a deterministic qualifying candidate.
+- [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position and zero closed trades. No profitability is claimed.
+- Performance reporting only. The 0.1% fee-per-side model, 15 bps slippage, 0.5% equity risk budget, 25% allocation ceiling, A$3 daily loss limit, ATR stops, BTC/AUD and ETH/AUD allowlists, read-only CoinSpot permissions and all live-trading safety flags remain unchanged. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
