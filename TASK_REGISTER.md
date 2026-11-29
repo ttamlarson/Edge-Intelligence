@@ -606,3 +606,19 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Verified a real scheduled MTF scan on the new Worker version at `2026-11-29T11:20:37.216Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, no last error; persisted history/status revisions match and `CONSISTENT_IN_MEMORY_SNAPSHOT` is reported.
 - [x] Verified no `COINSPOT_MTF_SCAN_ERROR` or `COINSPOT_MTF_SCAN_SKIPPED` telemetry in the post-merge 11:15–11:22 UTC window.
 - The only runtime-facing change is to CI deployment selection. Worker application code, credentials, bindings, CoinSpot permissions, history, signals, paper ledger, fees, slippage, sizing, stops, loss limits and live-trading safety flags remain unchanged.
+
+
+## 2026-11-29 — Validate CoinSpot OHLCV before history merge
+
+- [x] Harden `mergeCoinSpotCandles` so only timezone-bearing ISO timestamps with valid calendar dates, positive finite OHLC values, coherent high/low ranges and positive finite volume can enter retained history. Validate optional AUD quote-volume and trade-count fields when present.
+- [x] Add regression coverage for numeric and timezone-less timestamps, impossible calendar dates, inconsistent OHLC, zero/negative volume, zero trade counts and non-finite quote volume. Correct the existing merge fixture so its high includes its updated close.
+- [x] PR #149 merged as `85ae3fbf068070ccd300e16a6b805b5d8777b797`. GitHub EDGE CI run #1753 passed: 471 tests, zero failures; syntax, ASX research, Pages build and artifact checks passed.
+- [x] Cloudflare Worker deployment #231 succeeded: deployment `ae40e7bb-2536-42f0-bc43-98fbab611dae`, Worker version 207 `e7f418ff-35fa-497d-ab7d-4a04e0f19156`, 100% production traffic. Five-minute cron remains `*/5 * * * *`.
+- [x] Cloudflare Pages production deployment `65eccf66-b228-4238-b325-db558824e410` succeeded for the merged commit.
+- [x] Verified an actual scheduled scan on Worker v207 at `2026-11-29T12:15:37.291Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, no scan error or sync skip. BTC batch: 774 accepted trades; ETH batch: 166; both complete, zero partial trades and zero pending windows (7 and 1 provider calls respectively).
+- [x] Verified persisted paper-account, status and history revisions all match at `2026-11-29T12:15:37.291Z`; synchronisation reports `CONSISTENT_IN_MEMORY_SNAPSHOT`.
+- [x] Both markets retain 125 validated daily candles. BTC has 718 validated four-hour candles and a contiguous 240-candle signal window. ETH has 715 validated four-hour candles and a 240-interval signal window with one independently confirmed zero-trade interval; no synthetic candle is created. Both report zero unverified history days.
+- [x] Last authenticated provider reconciliation remains validated: BTC 866 full-day/partition trades, ETH 150/150, zero out-of-range records. Next 24-hour revalidation is due around `2026-11-29T13:15:37Z`.
+- [x] Both markets remain `NO_TRADE`: BTC spread 9.45 bps; ETH spread 51.22 bps. Both fail daily trend, four-hour trend, positive long-term slope and entry trigger; ETH also fails liquidity. AI review remains not required and the shadow backtest remains deferred during scheduled scans.
+- [x] Production paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance integrity is `VALIDATED_RETAINED_CLOSES`.
+- Data-integrity hardening only. Existing fee/slippage model, 0.5% risk budget, 25% allocation ceiling, A$3 daily loss limit, ATR stops, strategy thresholds, read-only CoinSpot permissions and all live-trading safety flags remain unchanged. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
