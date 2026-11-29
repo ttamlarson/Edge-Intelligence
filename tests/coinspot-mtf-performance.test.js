@@ -35,12 +35,27 @@ test("calculates net closed-trade performance, fees and rolling windows", () => 
   assert.equal(p.rolling7dPnlAud, 2.4); assert.equal(p.rolling30dPnlAud, 2.4);
 });
 
+function openPosition({quantity = 1, entryPrice = 100} = {}) {
+  const notionalAud = roundMoney(quantity * entryPrice);
+  const entryFeeAud = roundMoney(notionalAud * MTF_PAPER_CONFIG.feeRate);
+  return {
+    quantity,
+    entryPrice,
+    entryFeeAud,
+    notionalAud,
+    entryCost: roundMoney(notionalAud + entryFeeAud),
+    costModelVersion: 1,
+    referenceAsk: entryPrice / (1 + MTF_PAPER_CONFIG.slippageBps / 10000)
+  };
+}
+
 test("includes unrealized P&L in net P&L but not in closed-trade win statistics", () => {
   const account = { ...base, equityAud:99.5, realizedPnlAud:0, unrealizedPnlAud:-.5,
     openPosition:{ coin:"BTC" }, closedTrades:[] };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.netPnlAud, -.5); assert.equal(p.returnPct, -.5);
   assert.equal(p.closedTrades, 0); assert.equal(p.openPosition, true);
+  assert.equal(p.feesPaidAud, 0.1);
 });
 
 test("uses cumulative ledger realized P&L when the retained trade history reaches its 200-trade cap", () => {
@@ -175,6 +190,40 @@ test("requires versioned entry and exit fills to reconcile to modeled 15 bps sli
   assert.equal(p.netPnlAud,null);
   assert.equal(p.returnPct,null);
 });
+test("includes the already-paid entry fee for an open position in cumulative fees", () => {
+  const closed = closedTrade({closedAt:now,pnlAud:1});
+  const open = openPosition({quantity:10,entryPrice:2});
+  const p = calculateMtfPaperPerformance({
+    ...base,
+    closedTrades:[closed],
+    openPosition:open
+  },now);
+  assert.equal(p.feesPaidAud, roundMoney(closed.entryFeeAud + closed.exitFeeAud + open.entryFeeAud));
+  assert.equal(p.invalidOpenPositionCostEvidence,false);
+  assert.equal(p.performanceDataIntegrityStatus,"VALIDATED_RETAINED_CLOSES");
+});
+
+test("withholds as-of performance when an open-position entry fee or fill cost does not reconcile", () => {
+  const open = {...openPosition(),entryFeeAud:0.01};
+  const p = calculateMtfPaperPerformance({
+    ...base,
+    equityAud:99.5,
+    unrealizedPnlAud:-0.5,
+    openPosition:open
+  },now);
+  assert.equal(p.invalidOpenPositionCostEvidence,true);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.equityAud,null);
+  assert.equal(p.realizedPnlAud,null);
+  assert.equal(p.unrealizedPnlAud,null);
+  assert.equal(p.netPnlAud,null);
+  assert.equal(p.returnPct,null);
+  assert.equal(p.performanceDataIntegrityStatus,"INVALID_OPEN_POSITION_COSTS");
+  assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_OPEN_POSITION_COSTS");
+  assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
+  assert.equal(p.paperTradeFeedback.sampleComplete,false);
+});
+
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
 
 test("does not coerce malformed financial values or ambiguous close timestamps into performance", () => {
