@@ -26,12 +26,30 @@ function atr(candles, period = 14) {
   }
   return total / period;
 }
+function parseExplicitIsoTimestamp(value) {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  const match = normalized.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?(Z|[+-]\\d{2}:\\d{2})$/i);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
+  if (year < 1970 || month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day < 1 || day > daysInMonth) return null;
+  if (zone.toUpperCase() !== "Z") {
+    const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
+    if (offsetHour > 23 || offsetMinute > 59) return null;
+  }
+  const timestamp = Date.parse(normalized);
+  return Number.isSafeInteger(timestamp) ? timestamp : null;
+}
 export function validateCoinSpotCandles(candles) {
   if (!Array.isArray(candles) || candles.length < 300 || candles.length > 50000)
     throw Error("At least 300 and no more than 50,000 hourly candles are required.");
   let last = -Infinity;
   return candles.map(c => {
-    const timestamp = typeof c?.timestamp === "string" ? Date.parse(c.timestamp) : Number.NaN;
+    const timestamp = parseExplicitIsoTimestamp(c?.timestamp) ?? Number.NaN;
     const open = finite(c?.open), high = finite(c?.high), low = finite(c?.low), close = finite(c?.close), volume = finite(c?.volume);
     if (!Number.isFinite(timestamp) || timestamp <= last || ![open, high, low, close, volume].every(Number.isFinite) ||
       Math.min(open, high, low, close) <= 0 || high < Math.max(open, close) ||
