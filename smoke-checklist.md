@@ -322,5 +322,7 @@
 - [x] Confirm the derived performance calculator accepts only finite, non-negative numeric entry and exit fees for retained closed-trade records.
 - [x] Confirm malformed string/array fee values are excluded from trade statistics, fee totals and rolling P&L rather than coerced to zero.
 - [x] Confirm the performance response exposes invalid/future close counts and marks incomplete samples; the dashboard explains excluded records.
+- [x] Confirm rolling 24-hour/7-day/30-day P&L is unavailable when the retained 200-close limit, malformed closes or future-dated closes make the as-of window incomplete; no partial sum is displayed as zero.
+- [x] Confirm dashboard headline equity, cash, realized P&L and daily loss are withheld when retained close evidence makes the account snapshot incomplete.
 - [x] Confirm future-dated closes are excluded from an as-of calculation without being misclassified as malformed fee evidence.
 - [ ] Production browser-session smoke test remains separate; do not corrupt or mutate the production ledger to exercise malformed-record handling.
