@@ -9,6 +9,7 @@ import {
 const round2 = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const round4 = value => Math.round((value + Number.EPSILON) * 10000) / 10000;
 const mean = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+const numericBarValue = value => typeof value === "number" && Number.isFinite(value) ? value : null;
 const SYDNEY_FORMATTER = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -41,6 +42,27 @@ function validateResearchClock(bars, now) {
   return nowMs;
 }
 
+function sydneySessionCloseMs(value) {
+  const clock = sydneyClock(value);
+  if (!clock) return null;
+  const [year, month, day] = clock.date.split("-").map(Number);
+  const targetLocalAsUtc = Date.UTC(year, month - 1, day, 17, 0, 0);
+  let guess = targetLocalAsUtc;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const parts = SYDNEY_FORMATTER.formatToParts(new Date(guess));
+    const fields = Object.fromEntries(parts.filter(part => part.type !== "literal").map(part => [part.type, part.value]));
+    const representedLocalAsUtc = Date.UTC(
+      Number(fields.year), Number(fields.month) - 1, Number(fields.day),
+      Number(fields.hour), Number(fields.minute)
+    );
+    const correction = targetLocalAsUtc - representedLocalAsUtc;
+    guess += correction;
+    if (correction === 0) break;
+  }
+  const resolved = sydneyClock(guess);
+  return resolved?.date === clock.date && resolved.minutes === 17 * 60 ? guess : null;
+}
+
 function normalizeCosts(value = {}) {
   const costs = {
     commissionRate: value.commissionRate ?? 0.0008,
@@ -63,8 +85,8 @@ function normalizeBars(bars) {
   return bars.map((bar, index) => {
     const timestamp = Date.parse(bar?.timestamp || "");
     const sessionDate = Number.isFinite(timestamp) ? sydneyClock(timestamp)?.date : null;
-    const open = Number(bar?.open), high = Number(bar?.high);
-    const low = Number(bar?.low), close = Number(bar?.close);
+    const open = numericBarValue(bar?.open), high = numericBarValue(bar?.high);
+    const low = numericBarValue(bar?.low), close = numericBarValue(bar?.close);
     if (!Number.isFinite(timestamp) || timestamp <= previous ||
         !sessionDate || sessionDates.has(sessionDate) ||
         ![open, high, low, close].every(Number.isFinite) ||
@@ -151,6 +173,9 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
   let peak = startingCapitalAud;
   let maxDrawdownAud = 0;
   let maxDrawdownPct = 0;
+  let adversePeak = startingCapitalAud;
+  let maxAdverseDrawdownAud = 0;
+  let maxAdverseDrawdownPct = 0;
   let signalIndex = startIndex - 1;
   let noSignalCount = 0;
   let screeningRejectCount = 0;
@@ -161,7 +186,12 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
   while (signalIndex < endIndex - 1) {
     const signalBar = bars[signalIndex];
     const nextBar = bars[signalIndex + 1];
-    const signalAvailableAt = Date.parse(signalBar.timestamp) + 10 * 60 * 60 * 1000;
+    const signalAvailableAt = sydneySessionCloseMs(signalBar.timestamp);
+    if (!Number.isFinite(signalAvailableAt) || signalAvailableAt >= Date.parse(nextBar.timestamp)) {
+      screeningRejectCount++;
+      signalIndex++;
+      continue;
+    }
     const candidate = evaluateAsxSwingSetup({
       symbol,
       bars: bars.slice(0, signalIndex + 1),
@@ -195,15 +225,6 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
     let exitReason = "WINDOW_END";
     for (let index = signalIndex + 1; index < endIndex; index++) {
       const bar = bars[index];
-      const markedValue = sizing.shares * bar.close;
-      const estimatedExitCost = estimateAsxSideCost(markedValue, costs);
-      const markedEquity = estimatedExitCost
-        ? cashAfterEntry + markedValue - estimatedExitCost.totalAud
-        : cashAfterEntry;
-      peak = Math.max(peak, markedEquity);
-      maxDrawdownAud = Math.max(maxDrawdownAud, peak - markedEquity);
-      if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - markedEquity) / peak * 100);
-
       const stopHit = bar.low <= sizing.stopPrice;
       const targetHit = bar.high >= sizing.targetPrice;
       if (stopHit || targetHit) {
@@ -215,7 +236,66 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
           : gapBelowStop
             ? "STOP_GAP_WORSE_OPEN"
             : stopHit ? "STOP" : "TARGET";
+
+        // Do not mark the candle close after an intraday exit. The close may
+        // occur after the simulated fill and must not create a fictitious peak.
+        const exitMarkValue = sizing.shares * exitPrice;
+        const exitMarkCost = estimateAsxSideCost(exitMarkValue, costs);
+        const exitEquity = exitMarkCost
+          ? cashAfterEntry + exitMarkValue - exitMarkCost.totalAud
+          : cashAfterEntry;
+        peak = Math.max(peak, exitEquity);
+        maxDrawdownAud = Math.max(maxDrawdownAud, peak - exitEquity);
+        if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - exitEquity) / peak * 100);
+
+        // For a stop touched intraday, assume the day's high preceded the
+        // stop before measuring the adverse path. A gap-through stop exits at
+        // the open; a target exit is capped at the target fill.
+        const adversePeakPrice = stopHit
+          ? gapBelowStop ? exitPrice : bar.high
+          : sizing.targetPrice;
+        const adverseTroughPrice = stopHit ? exitPrice : sizing.targetPrice;
+        const adverseHighValue = sizing.shares * adversePeakPrice;
+        const adverseLowValue = sizing.shares * adverseTroughPrice;
+        const adverseHighCost = estimateAsxSideCost(adverseHighValue, costs);
+        const adverseLowCost = estimateAsxSideCost(adverseLowValue, costs);
+        const adverseHighEquity = adverseHighCost
+          ? cashAfterEntry + adverseHighValue - adverseHighCost.totalAud
+          : cashAfterEntry;
+        const adverseLowEquity = adverseLowCost
+          ? cashAfterEntry + adverseLowValue - adverseLowCost.totalAud
+          : cashAfterEntry;
+        adversePeak = Math.max(adversePeak, adverseHighEquity);
+        maxAdverseDrawdownAud = Math.max(maxAdverseDrawdownAud, adversePeak - adverseLowEquity);
+        if (adversePeak > 0) {
+          maxAdverseDrawdownPct = Math.max(maxAdverseDrawdownPct, (adversePeak - adverseLowEquity) / adversePeak * 100);
+        }
         break;
+      }
+
+      const markedValue = sizing.shares * bar.close;
+      const estimatedExitCost = estimateAsxSideCost(markedValue, costs);
+      const markedEquity = estimatedExitCost
+        ? cashAfterEntry + markedValue - estimatedExitCost.totalAud
+        : cashAfterEntry;
+      peak = Math.max(peak, markedEquity);
+      maxDrawdownAud = Math.max(maxDrawdownAud, peak - markedEquity);
+      if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - markedEquity) / peak * 100);
+
+      const adverseHighValue = sizing.shares * bar.high;
+      const adverseLowValue = sizing.shares * bar.low;
+      const adverseHighCost = estimateAsxSideCost(adverseHighValue, costs);
+      const adverseLowCost = estimateAsxSideCost(adverseLowValue, costs);
+      const adverseHighEquity = adverseHighCost
+        ? cashAfterEntry + adverseHighValue - adverseHighCost.totalAud
+        : cashAfterEntry;
+      const adverseLowEquity = adverseLowCost
+        ? cashAfterEntry + adverseLowValue - adverseLowCost.totalAud
+        : cashAfterEntry;
+      adversePeak = Math.max(adversePeak, adverseHighEquity);
+      maxAdverseDrawdownAud = Math.max(maxAdverseDrawdownAud, adversePeak - adverseLowEquity);
+      if (adversePeak > 0) {
+        maxAdverseDrawdownPct = Math.max(maxAdverseDrawdownPct, (adversePeak - adverseLowEquity) / adversePeak * 100);
       }
     }
 
@@ -232,6 +312,7 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
     if (!Number.isFinite(nextCash) || nextCash < 0) throw new Error("Walk-forward paper cash reconciliation failed.");
     trades.push({
       signalAt: signalBar.timestamp,
+      signalAvailableAt: new Date(signalAvailableAt).toISOString(),
       entryAt: nextBar.timestamp,
       exitAt: bars[exitIndex].timestamp,
       entryPrice: sizing.entryPrice,
@@ -250,6 +331,11 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
     peak = Math.max(peak, cash);
     maxDrawdownAud = Math.max(maxDrawdownAud, peak - cash);
     if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - cash) / peak * 100);
+    adversePeak = Math.max(adversePeak, cash);
+    maxAdverseDrawdownAud = Math.max(maxAdverseDrawdownAud, adversePeak - cash);
+    if (adversePeak > 0) {
+      maxAdverseDrawdownPct = Math.max(maxAdverseDrawdownPct, (adversePeak - cash) / adversePeak * 100);
+    }
     signalIndex = exitIndex + 1;
   }
 
@@ -273,6 +359,8 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
     returnPct: round4((cash - startingCapitalAud) / startingCapitalAud * 100),
     maxDrawdownAud: round2(maxDrawdownAud),
     maxDrawdownPct: round4(maxDrawdownPct),
+    maxAdverseDrawdownAud: round2(maxAdverseDrawdownAud),
+    maxAdverseDrawdownPct: round4(maxAdverseDrawdownPct),
     averageTradeProfitLossAud: trades.length ? round2(trades.reduce((sum, trade) => sum + trade.profitLossAud, 0) / trades.length) : null,
     benchmark,
     noSignalCount,
@@ -325,9 +413,17 @@ export function walkForwardAsxStrategy({
   const grossProfit = trades.filter(trade => trade.profitLossAud > 0).reduce((sum, trade) => sum + trade.profitLossAud, 0);
   const grossLoss = -trades.filter(trade => trade.profitLossAud < 0).reduce((sum, trade) => sum + trade.profitLossAud, 0);
   const meanFoldReturnPct = mean(folds.map(fold => fold.returnPct));
-  const benchmarkReturns = folds.map(fold => fold.benchmark.returnPct).filter(Number.isFinite);
-  const meanBenchmarkReturnPct = mean(benchmarkReturns);
+  const validBenchmarkFolds = folds.filter(fold =>
+    fold.benchmark?.status === "SIMULATED_BUY_AND_HOLD_REFERENCE" &&
+    Number.isFinite(fold.benchmark.returnPct) &&
+    Number.isFinite(fold.benchmark.profitLossAud)
+  );
+  const benchmarkCoverageComplete = validBenchmarkFolds.length === folds.length;
+  const meanBenchmarkReturnPct = benchmarkCoverageComplete
+    ? mean(validBenchmarkFolds.map(fold => fold.benchmark.returnPct))
+    : null;
   const meanFoldMaxDrawdownPct = mean(folds.map(fold => fold.maxDrawdownPct));
+  const meanFoldMaxAdverseDrawdownPct = mean(folds.map(fold => fold.maxAdverseDrawdownPct));
   const sortedReturns = folds.map(fold => fold.returnPct).sort((a, b) => a - b);
   const medianFoldReturnPct = sortedReturns.length ? sortedReturns[Math.floor(sortedReturns.length / 2)] : null;
   const pooledProfitFactor = grossLoss > 0 ? round4(grossProfit / grossLoss) : null;
@@ -336,11 +432,13 @@ export function walkForwardAsxStrategy({
     : null;
   const assessment = trades.length < minimumOutOfSampleTrades
     ? "INSUFFICIENT_OUT_OF_SAMPLE_TRADES"
-    : meanFoldReturnPct > 0 && meanBenchmarkReturnPct !== null &&
-      meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
-      pooledProfitFactor > 1.2 && meanFoldMaxDrawdownPct < 10
-      ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
-      : "NOT_PROVEN";
+    : !benchmarkCoverageComplete
+      ? "NOT_PROVEN_INCOMPLETE_BENCHMARK_COVERAGE"
+      : meanFoldReturnPct > 0 && meanBenchmarkReturnPct !== null &&
+        meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
+        pooledProfitFactor > 1.2 && meanFoldMaxAdverseDrawdownPct < 10
+        ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
+        : "NOT_PROVEN";
 
   return {
     strategy: "ASX_DAILY_TREND_BREAKOUT_NET_RR_V2",
@@ -355,8 +453,8 @@ export function walkForwardAsxStrategy({
       lastBarAt: data.at(-1).timestamp,
       priorHistoryFraction: trainFraction
     },
-    methodology: "Expanding-history rolling-origin validation. Fixed 20/50-day trend and 20-session breakout rules; prior bars only; next-session open entries; re-sized positions under the existing 1% net-equity risk cap, AUD 200 position cap and AUD 100 cash reserve; modeled commission, GST and slippage; stop-first OHLC exits with worse-open gap handling; window-end liquidation.",
-    comparison: "Each fold resets the same virtual AUD capital. The benchmark is a separate AUD 200 allocation-capped buy-and-hold reference, not a risk-matched strategy.",
+    methodology: "Expanding-history rolling-origin validation. Fixed 20/50-day trend and 20-session breakout rules; each signal is available only after the 17:00 Australia/Sydney session close; next-session open entries; re-sized positions under the existing 1% net-equity risk cap, AUD 200 position cap and AUD 100 cash reserve; modeled commission, GST and slippage; stop-first OHLC exits with worse-open gap handling; close-to-close and conservative high-to-low adverse drawdown; window-end liquidation.",
+    comparison: "Each fold resets the same virtual AUD capital. The benchmark is a separate AUD 200 maximum-allocation buy-and-hold reference, not a 50% allocation and not a risk-matched strategy. Benchmark comparison is withheld unless every fold has a valid benchmark position.",
     parameterPolicy: "FIXED_RULES_NO_FITTING",
     startingCapitalAud,
     costAssumptions: feeAssumptions,
@@ -368,7 +466,14 @@ export function walkForwardAsxStrategy({
       meanFoldReturnPct: meanFoldReturnPct === null ? null : round4(meanFoldReturnPct),
       medianFoldReturnPct: medianFoldReturnPct === null ? null : round4(medianFoldReturnPct),
       meanBenchmarkReturnPct: meanBenchmarkReturnPct === null ? null : round4(meanBenchmarkReturnPct),
+      benchmarkCoverage: {
+        validFoldCount: validBenchmarkFolds.length,
+        totalFoldCount: folds.length,
+        complete: benchmarkCoverageComplete,
+        missingFolds: folds.filter(fold => !validBenchmarkFolds.includes(fold)).map(fold => fold.fold)
+      },
       meanFoldMaxDrawdownPct: meanFoldMaxDrawdownPct === null ? null : round4(meanFoldMaxDrawdownPct),
+      meanFoldMaxAdverseDrawdownPct: meanFoldMaxAdverseDrawdownPct === null ? null : round4(meanFoldMaxAdverseDrawdownPct),
       positiveReturnFolds: folds.filter(fold => fold.returnPct > 0).length,
       foldCount,
       minimumOutOfSampleTrades,
