@@ -58,6 +58,7 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
   const trades = [];
   const skipped = { positionOpen: 0, dailyLossLimit: 0, trendFilter: 0, rsiFilter: 0, volatilityFilter: 0, insufficientCapitalOrRisk: 0 };
   let evaluatedBars = 0, eligibleSignals = 0;
+  let realizedPnlQuote = 0, grossWins = 0, grossLosses = 0;
   for (let i = Math.max(60, start); i < end; i++) {
     const history = candles.slice(0, i), closes = history.map(x => x.close);
     const fast = ema(closes.slice(-100), 20), slow = ema(closes.slice(-100), 50);
@@ -77,6 +78,9 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
         const gross = position.quantity * sell, fee = gross * costs.feeRate, proceeds = gross - fee;
         const pnl = proceeds - position.cost;
         cash += proceeds;
+        realizedPnlQuote += pnl;
+        if (pnl > 0) grossWins += pnl;
+        else if (pnl < 0) grossLosses += -pnl;
         trades.push({
           signalAt: position.signalAt, signalAvailableAt: position.signalAvailableAt,
           entryAt: position.openedAt, exitAt: bar.timestamp,
@@ -122,7 +126,6 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     peak = Math.max(peak, equity); maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
   }
   const winners = trades.filter(t => t.pnlQuote > 0), losers = trades.filter(t => t.pnlQuote < 0);
-  const grossWins = winners.reduce((sum, t) => sum + t.pnlQuote, 0), grossLosses = -losers.reduce((sum, t) => sum + t.pnlQuote, 0);
   const finalMark = position
     ? position.quantity * candles[end - 1].close *
       (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
@@ -133,7 +136,7 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     cashReserveQuote: round(cashReserve),
     trades: trades.length, wins: winners.length, losses: losers.length,
     winRatePct: trades.length ? round(winners.length / trades.length * 100) : 0,
-    netPnlQuote: round(trades.reduce((sum, t) => sum + t.pnlQuote, 0)),
+    netPnlQuote: round(realizedPnlQuote),
     endingEquityQuote, returnPct: round((endingEquityQuote - startingCapital) / startingCapital * 100),
     profitFactor: grossLosses ? Number((grossWins / grossLosses).toFixed(3)) : grossWins ? null : 0,
     maxDrawdownPct: round(maxDrawdown * 100), evaluatedBars, eligibleSignals,
