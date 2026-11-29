@@ -46,3 +46,20 @@ test("CoinSpot normalizer accepts explicit decimal strings and ignores coercible
  assert.equal(normalized.completedTradesCount,1);
  assert.equal(normalized.completedTrades[0].totalAud,99);
 });
+
+
+test("CoinSpot public recent trades require unambiguous valid ISO-8601 instants",()=>{
+ const x=normalizeCoinSpotMarket({
+  coin:"BTC",
+  latest,
+  trades:{status:"ok",orders:[
+   {market:"BTC/AUD",solddate:"2026-11-18T10:00:00+10:00",rate:99000,amount:0.001,total:99},
+   {market:"BTC/AUD",solddate:"2026-11-18T00:00:00",rate:99000,amount:0.001,total:99},
+   {market:"BTC/AUD",solddate:"2026-02-30T00:00:00.000Z",rate:99000,amount:0.001,total:99},
+   {market:"BTC/AUD",solddate:"2026-11-18",rate:99000,amount:0.001,total:99},
+   {market:"BTC/AUD",solddate:1794960000000,rate:99000,amount:0.001,total:99}
+  ]}
+ });
+ assert.equal(x.completedTradesCount,1);
+ assert.equal(x.completedTrades[0].timestamp,"2026-11-18T00:00:00.000Z");
+});
