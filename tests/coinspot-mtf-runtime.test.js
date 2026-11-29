@@ -580,17 +580,35 @@ test("CoinSpot legacy integrity marker rebuilds the entire original 120-day wind
  }finally{globalThis.fetch=originalFetch;}
 });
 
-test("CoinSpot MTF scheduled failures remain visible to Cloudflare Cron Events", async () => {
+test("CoinSpot MTF scheduled failures emit structured, credential-free Cron telemetry", async () => {
  const env = {
   EDGE_KV: { get: async () => { throw new Error("paper ledger storage unavailable"); } },
   COINSPOT_READONLY_KEY: "test-readonly-key",
   COINSPOT_READONLY_SECRET: "test-readonly-secret"
  };
+ const originalError = console.error;
+ const errorEvents = [];
+ console.error = (...args) => errorEvents.push(args.join(" "));
  let pending;
  const ctx = { waitUntil: promise => { pending = promise; } };
- await worker.scheduled({ scheduledTime: Date.parse("2026-11-25T09:15:00.000Z") }, env, ctx);
- assert.ok(pending instanceof Promise);
- await assert.rejects(pending, /paper ledger storage unavailable/);
+ try {
+  await worker.scheduled({ scheduledTime: Date.parse("2026-11-25T09:15:00.000Z") }, env, ctx);
+  assert.ok(pending instanceof Promise);
+  await assert.rejects(pending, /paper ledger storage unavailable/);
+  assert.equal(errorEvents.length, 1);
+  const event = JSON.parse(errorEvents[0]);
+  assert.equal(event.event, "COINSPOT_MTF_SCAN_ERROR");
+  assert.equal(new Date(event.failedAt).toISOString(), event.failedAt);
+  assert.equal(event.errorCode, null);
+  assert.equal(event.statusCode, null);
+  assert.equal(event.message, "paper ledger storage unavailable");
+  assert.equal(event.paperOnly, true);
+  assert.equal(event.liveTradingEnabled, false);
+  assert.equal(JSON.stringify(event).includes("test-readonly-key"), false);
+  assert.equal(JSON.stringify(event).includes("test-readonly-secret"), false);
+ } finally {
+  console.error = originalError;
+ }
 });
 
 
