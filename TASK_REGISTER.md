@@ -558,3 +558,13 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Propagate only a sanitized Error to Cloudflare Cron Events while preserving the failure outcome and allowlisted code/status.
 - [x] Add a regression test proving both structured telemetry and the propagated Cron error omit injected key, secret, HMAC-signature and bearer-token values.
 - No history, strategy, AI, ledger, fee/slippage, sizing, stop, loss-limit, exchange permission or live-trading safety setting was changed.
+
+
+## 2026-11-29 — Harden CoinSpot MTF performance fee evidence
+
+- [x] Require finite, non-negative numeric entry and exit fee evidence before a retained close contributes to MTF trade statistics, fee totals or rolling P&L.
+- [x] Exclude malformed fee records instead of coercing them to zero-cost fills; expose invalid and future-dated close counts and an explicit performance-data integrity status.
+- [x] Mark descriptive feedback and rolling/statistical samples incomplete when malformed retained closes are excluded.
+- [x] Update the dashboard note so excluded malformed or future-dated records are not described as an ordinary 200-trade retention limit.
+- [x] Add regression coverage for string/array fee coercion and future-dated as-of filtering.
+- Reporting-only hardening. No strategy thresholds, history requirements, paper-ledger mutation, execution costs, position sizing, stops, loss limits, CoinSpot permissions or live-trading safety flags were changed. No live orders, withdrawals or transfers were submitted.

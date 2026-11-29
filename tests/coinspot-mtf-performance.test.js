@@ -71,6 +71,51 @@ test("reports descriptive MTF paper-trade feedback by entry model and captured r
  assert.match(p.paperTradeFeedback.interpretation,/descriptive paper-trade feedback only/i);
 });
 
+test("excludes retained closes with malformed fee evidence and marks the sample incomplete", () => {
+  const account = {
+    ...base,
+    equityAud:101,
+    realizedPnlAud:1,
+    closedTrades:[
+      {closedAt:now,pnlAud:1,entryFeeAud:.1,exitFeeAud:.1,
+       entryModel:"DONCHIAN_BREAKOUT",candidateRank:1,spreadBps:10,riskBudgetUsePct:80},
+      {closedAt:now,pnlAud:20,entryFeeAud:"0.1",exitFeeAud:.1,
+       entryModel:"DONCHIAN_BREAKOUT",candidateRank:1},
+      {closedAt:now,pnlAud:20,entryFeeAud:.1,exitFeeAud:[.1],
+       entryModel:"PULLBACK_RECLAIM",candidateRank:1}
+    ]
+  };
+  const p = calculateMtfPaperPerformance(account,now);
+  assert.equal(p.closedTrades,1);
+  assert.equal(p.retainedClosedTradeRecords,3);
+  assert.equal(p.invalidClosedTradeCount,2);
+  assert.equal(p.performanceDataIntegrityStatus,"INVALID_RETAINED_CLOSES_EXCLUDED");
+  assert.equal(p.tradeStatisticsComplete,false);
+  assert.equal(p.rollingWindowsComplete,false);
+  assert.equal(p.feesPaidAud,.2);
+  assert.equal(p.winningTrades,1);
+  assert.equal(p.paperTradeFeedback.status,"INCOMPLETE_LEDGER_DATA");
+  assert.equal(p.paperTradeFeedback.sampleCount,1);
+  assert.equal(p.paperTradeFeedback.sampleComplete,false);
+  assert.equal(p.paperTradeFeedback.invalidClosedTradeCount,2);
+});
+
+test("excludes future-dated closes from the as-of sample without classifying their fee evidence as malformed", () => {
+  const account = {
+    ...base,
+    closedTrades:[
+      {closedAt:"2026-11-27T07:00:00.000Z",pnlAud:2,entryFeeAud:.1,exitFeeAud:.1}
+    ]
+  };
+  const p = calculateMtfPaperPerformance(account,now);
+  assert.equal(p.closedTrades,0);
+  assert.equal(p.invalidClosedTradeCount,0);
+  assert.equal(p.futureClosedTradeCount,1);
+  assert.equal(p.performanceDataIntegrityStatus,"VALIDATED_RETAINED_CLOSES");
+  assert.equal(p.tradeStatisticsComplete,false);
+  assert.equal(p.paperTradeFeedback.sampleComplete,false);
+});
+
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
 
 test("does not coerce malformed financial values or ambiguous close timestamps into performance", () => {

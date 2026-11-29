@@ -310,3 +310,8 @@ The paper ledger advances a position's trailing-stop high-water mark only from a
 ### CoinSpot coordinator paper-only boundary — 29 November 2026
 
 The Durable Object now exposes only the internal global paper-sync lease used to serialize history and paper-ledger writes. The public Worker no longer proxies nonce allocation or order-intent idempotency operations. Regression tests require the former Worker paths and Durable Object paths to return 404 without reaching the coordinator or mutating its storage; the paper-sync lease serialization and expiry tests remain in place.
+
+
+## CoinSpot MTF performance-reporting integrity
+
+The derived MTF performance calculator requires finite, non-negative numeric entry and exit fee evidence before a retained close contributes to trade statistics, fee totals or rolling P&L. Malformed fee fields are excluded rather than silently treated as zero-cost fills; the API exposes the excluded-record count and marks the sample incomplete. Future-dated closes are excluded from the requested as-of window separately. The authoritative Worker route validates the persisted paper ledger before calculating performance. This is reporting hardening only: it does not change the strategy, ledger, simulated fills, fees, slippage, position sizing, stops, loss limits or live-trading safety flags.

@@ -291,14 +291,25 @@ async function loadCoinSpotMtfPaper(runNow=false){
    ", spread "+(group.averageEntrySpreadBps===null?"n/a":Number(group.averageEntrySpreadBps).toFixed(1))+
    " bps, risk use "+(group.averageRiskBudgetUsePct===null?"n/a":Number(group.averageRiskBudgetUsePct).toFixed(1))+"%"
   ).join(" · ");
+  const invalidCloseCount=Number.isSafeInteger(feedback.invalidClosedTradeCount)?feedback.invalidClosedTradeCount:0;
+  const futureCloseCount=Number.isSafeInteger(feedback.futureClosedTradeCount)?feedback.futureClosedTradeCount:0;
+  const sampleCoverageNote=invalidCloseCount>0
+   ?" · "+invalidCloseCount+" malformed retained closes excluded"
+   :futureCloseCount>0
+    ?" · "+futureCloseCount+" future-dated closes excluded as of this calculation"
+    :feedback.sampleComplete?" · all retained ranked closes":" · latest 200 retained closes only; incomplete";
   const feedbackLine=feedback.status
    ?" Entry-model feedback: "+String(feedback.status).replaceAll("_"," ")+" (n="+Number(feedback.sampleCount||0)+")"+
-    (feedback.sampleComplete?" · all retained ranked closes":" · latest 200 retained closes only; incomplete")+
-    (feedbackGroups?" · "+feedbackGroups:"")
+    sampleCoverageNote+(feedbackGroups?" · "+feedbackGroups:"")
    :"";
-  $("mtfPaperPerformanceNote").textContent=(perf.tradeHistoryAtLimit
-   ?"Trade statistics, fees and rolling P&L use the latest 200 retained closes; rolling windows may be incomplete. Lifetime realised P&L uses cumulative ledger accounting."
-   :"Performance uses all retained closed trades. No synthetic equity-curve points are generated.")+feedbackLine;
+  const integrityNote=invalidCloseCount>0
+   ?"Malformed retained close records were excluded from trade statistics, fee totals and rolling P&L; inspect the ledger before relying on performance."
+   :futureCloseCount>0
+    ?"Future-dated close records were excluded from this as-of performance calculation."
+    :perf.tradeHistoryAtLimit
+     ?"Trade statistics, fees and rolling P&L use the latest 200 retained closes; rolling windows may be incomplete. Lifetime realised P&L uses cumulative ledger accounting."
+     :"Performance uses all retained closed trades. No synthetic equity-curve points are generated.";
+  $("mtfPaperPerformanceNote").textContent=integrityNote+feedbackLine;
 
   const when=a.lastScanAt?" · Last scan "+formatDateTime(a.lastScanAt,$("auTimezone")?.value||"Australia/Perth"):"";
   const ledgerSyncStatus=a.ledgerSyncConsistency?.status;
