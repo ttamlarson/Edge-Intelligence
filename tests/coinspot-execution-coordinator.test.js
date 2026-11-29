@@ -148,7 +148,7 @@ test("public Worker does not expose nonce, order, withdrawal or transfer routes"
 test("production Worker entrypoint stays isolated from dormant live CoinSpot helpers", async () => {
   const workerSource = await readFile(new URL("../index.js", import.meta.url), "utf8");
   const wranglerSource = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
-  assert.match(wranglerSource, /^main\\s*=\\s*"index\\.js"\\s*$/m);
-  assert.doesNotMatch(workerSource, /(?:coinspot-live|live-execution-guard)\\.js/);
-  assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\\(\\["\\/status", "\\/orders\\/market\\/completed", "\\/my\\/balances", "\\/my\\/orders\\/market\\/open"\\]\\)/);
+  assert.match(wranglerSource, /^main\s*=\s*"index\.js"\s*$/m);
+  assert.doesNotMatch(workerSource, /(?:coinspot-live|live-execution-guard)\.js/);
+  assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\(\["\/status", "\/orders\/market\/completed", "\/my\/balances", "\/my\/orders\/market\/open"\]\)/);
 });
