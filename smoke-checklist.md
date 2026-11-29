@@ -123,6 +123,7 @@
 - [ ] Confirm 110 completed daily and 210 completed 4h candles in the latest contiguous runs plus freshness and spread checks are required before any candidate signal; verify exact gap timestamps and contiguous counts are surfaced when blocked.
 - [ ] Confirm strategy status is authenticated, rate-limited, and never places an exchange order.
 - [ ] Confirm scheduled backfill advances up to four historical UTC dates per CoinSpot MTF slot (:05 through :55 UTC in five-minute increments); :00 remains reserved for other scheduled workloads, and history is preserved on errors.
+- [ ] Confirm failed scheduled MTF scans appear as structured `COINSPOT_MTF_SCAN_ERROR` events with UTC timestamps, bounded diagnostics, paper-only markers and no credentials; overlapping lease skips remain `COINSPOT_MTF_SCAN_SKIPPED`.
 
 
 ## CoinSpot MTF paper runtime remediation
