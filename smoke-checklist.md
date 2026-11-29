@@ -56,21 +56,16 @@
 - [ ] Open a candidate only by using its separate paper-trading action; confirm no broker route is called.
 
 
-## CoinSpot live execution preparation (still locked)
+## CoinSpot coordinator boundary (paper-only)
 
-- [x] Durable Object class allocates monotonically increasing nonces transactionally.
-- [x] Durable idempotency reservations reject key reuse with a changed order intent.
-- [x] Authenticated Worker routes scope coordinator state to the Cloudflare Access user.
-- [x] Coordinator request bodies are bounded and malformed requests fail closed.
-- [ ] Configure the Worker secret EDGE_COORDINATOR_TOKEN; never place its value in source control.
-- [ ] Deploy the Worker and verify Durable Object migration and authenticated coordinator routes.
-- [ ] Implement a separate least-privilege CoinSpot trading-key adapter; existing read-only keys must remain read-only.
-- [ ] Implement exchange order-status/fill reconciliation, balance reservations, timeout/unknown-order recovery and emergency kill switch.
-- [ ] Obtain trustworthy hourly BTC/AUD and ETH/AUD OHLCV history with source provenance; current public quote endpoint is not an hourly candle feed.
-- [ ] Run chronological out-of-sample validation and independently review costs, drawdown and trade count.
-- [ ] Complete at least 60 days of forward paper trading with immutable server-side trade/equity records.
-- [ ] Require explicit operator activation after all release gates; live order submission stays disabled until then.
-
+- [x] The Durable Object is restricted to the internal global paper-history/ledger sync lease. It has no nonce-allocation, order-intent, order-placement, cancellation, withdrawal or transfer methods.
+- [x] Scheduled and HTTP paper scans acquire and release the sync lease without requiring an `EDGE_COORDINATOR_TOKEN` secret.
+- [x] The public Worker does not proxy the retired nonce-allocation or order-intent routes; those paths return HTTP 404 before the Durable Object binding is called.
+- [x] Unsupported Durable Object paths fail closed: requests without the internal token receive HTTP 403; authenticated unsupported paths receive HTTP 404. Neither path mutates storage.
+- [x] Regression tests cover retired-route isolation, lease exclusivity, owner-only release and expiry recovery.
+- [ ] After each Worker deployment, verify a scheduled scan completes both paper-sync acquire and release, then confirm the persisted history/ledger snapshots reconcile.
+- [ ] Complete the production browser-session Cloudflare Access smoke test for the operator-only MTF routes. Signed-JWT authentication is covered by integration tests, but this browser-session check remains separate.
+- Live CoinSpot execution is not implemented and is outside this paper-trading workflow. Do not add trading credentials, order, cancellation, withdrawal or transfer calls, or change live-trading safety flags.
 
 ## Automated ASX paper autopilot (feature branch)
 
