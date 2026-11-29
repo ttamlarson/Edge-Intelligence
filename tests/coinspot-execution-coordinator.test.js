@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { CoinSpotExecutionCoordinator } from "../coinspot-execution-coordinator.js";
 import worker from "../index.js";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve, sep } from "node:path";
 
 function makeCoordinator() {
   const data = new Map();
@@ -145,10 +147,49 @@ test("public Worker does not expose nonce, order, withdrawal or transfer routes"
 });
 
 
-test("production Worker entrypoint stays isolated from dormant live CoinSpot helpers", async () => {
-  const workerSource = await readFile(new URL("../index.js", import.meta.url), "utf8");
+async function collectWorkerLocalImportGraph(entryUrl) {
+  const rootPath = resolve(fileURLToPath(new URL("../", import.meta.url)));
+  const pending = [entryUrl];
+  const visited = new Set();
+  const importPatterns = [
+    /\b(?:from\s*|import\s*)["'](\.{1,2}\/[^"']+)["']/g,
+    /\bimport\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g
+  ];
+
+  while (pending.length) {
+    const currentUrl = pending.pop();
+    const currentPath = resolve(fileURLToPath(currentUrl));
+    if (!currentPath.startsWith(rootPath + sep) || visited.has(currentPath)) continue;
+    visited.add(currentPath);
+    const source = await readFile(currentPath, "utf8");
+
+    for (const pattern of importPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of source.matchAll(pattern)) {
+        const importedUrl = new URL(match[1], currentUrl);
+        const importedPath = resolve(fileURLToPath(importedUrl));
+        if (importedPath.startsWith(rootPath + sep) && !visited.has(importedPath)) {
+          pending.push(importedUrl);
+        }
+      }
+    }
+  }
+
+  return visited;
+}
+
+test("production Worker transitive import graph stays paper-only", async () => {
+  const entryUrl = new URL("../index.js", import.meta.url);
+  const workerSource = await readFile(entryUrl, "utf8");
   const wranglerSource = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(wranglerSource, /^main\s*=\s*"index\.js"\s*$/m);
-  assert.doesNotMatch(workerSource, /(?:coinspot-live|live-execution-guard)\.js/);
   assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\(\["\/status", "\/orders\/market\/completed", "\/my\/balances", "\/my\/orders\/market\/open"\]\)/);
+
+  const graph = await collectWorkerLocalImportGraph(entryUrl);
+  assert.ok([...graph].some(path => path.endsWith(sep + "coinspot-mtf-paper.js")));
+  assert.ok([...graph].some(path => path.endsWith(sep + "coinspot-history.js")));
+  const forbidden = [...graph].filter(path =>
+    /(?:^|[\\/])(?:coinspot-live|live-execution-guard)\.js$/i.test(path)
+  );
+  assert.deepEqual(forbidden, [], "dormant live CoinSpot helpers must not be reachable from the production Worker entrypoint");
 });
