@@ -24,7 +24,7 @@ test("CoinSpot quote and spread parsers reject JavaScript-coercible non-decimal 
   assert.throws(()=>calculateCoinSpotSpreadBps(99000,value),/valid/,String(value)+" as ask");
   for(const field of ["bid","ask","last"]){
    const prices={...latest.prices,[field]:value};
-   assert.throws(()=>normalizeCoinSpotMarket({coin:"BTC",latest:{status:"ok",prices},trades}),/bid\\/ask\\/last/,String(value)+" as "+field);
+   assert.throws(()=>normalizeCoinSpotMarket({coin:"BTC",latest:{status:"ok",prices},trades}),/bid[/]ask[/]last/,String(value)+" as "+field);
   }
  }
 });
