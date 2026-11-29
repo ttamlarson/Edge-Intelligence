@@ -152,8 +152,8 @@ async function collectWorkerLocalImportGraph(entryUrl) {
   const pending = [entryUrl];
   const visited = new Set();
   const importPatterns = [
-    /(?:^|\\n)\\s*(?:import|export)\\s+(?:[\\s\\S]*?\\s+from\\s+)?["'](\\.{1,2}\\/[^"']+)["']/gm,
-    /\\bimport\\(\\s*["'](\\.{1,2}\\/[^"']+)["']\\s*\\)/g
+    /\b(?:from\s*|import\s*)["'](\.{1,2}\/[^"']+)["']/g,
+    /\bimport\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g
   ];
 
   while (pending.length) {
@@ -182,14 +182,14 @@ test("production Worker transitive import graph stays paper-only", async () => {
   const entryUrl = new URL("../index.js", import.meta.url);
   const workerSource = await readFile(entryUrl, "utf8");
   const wranglerSource = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
-  assert.match(wranglerSource, /^main\\s*=\\s*"index\\.js"\\s*$/m);
-  assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\\(\\["\\/status", "\\/orders\\/market\\/completed", "\\/my\\/balances", "\\/my\\/orders\\/market\\/open"\\]\\)/);
+  assert.match(wranglerSource, /^main\s*=\s*"index\.js"\s*$/m);
+  assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\(\["\/status", "\/orders\/market\/completed", "\/my\/balances", "\/my\/orders\/market\/open"\]\)/);
 
   const graph = await collectWorkerLocalImportGraph(entryUrl);
   assert.ok([...graph].some(path => path.endsWith(sep + "coinspot-mtf-paper.js")));
   assert.ok([...graph].some(path => path.endsWith(sep + "coinspot-history.js")));
   const forbidden = [...graph].filter(path =>
-    /(?:^|[\\\\/])(?:coinspot-live|live-execution-guard)\\.js$/i.test(path)
+    /(?:^|[\\/])(?:coinspot-live|live-execution-guard)\.js$/i.test(path)
   );
   assert.deepEqual(forbidden, [], "dormant live CoinSpot helpers must not be reachable from the production Worker entrypoint");
 });
