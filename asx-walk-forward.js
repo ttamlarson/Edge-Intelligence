@@ -424,6 +424,11 @@ export function walkForwardAsxStrategy({
     : null;
   const meanFoldMaxDrawdownPct = mean(folds.map(fold => fold.maxDrawdownPct));
   const meanFoldMaxAdverseDrawdownPct = mean(folds.map(fold => fold.maxAdverseDrawdownPct));
+  const maxFoldMaxAdverseDrawdownPct = folds.length
+    ? Math.max(...folds.map(fold => fold.maxAdverseDrawdownPct))
+    : null;
+  const positiveReturnFolds = folds.filter(fold => fold.returnPct > 0).length;
+  const minimumPositiveReturnFolds = Math.ceil(foldCount * 2 / 3);
   const sortedReturns = folds.map(fold => fold.returnPct).sort((a, b) => a - b);
   const medianFoldReturnPct = sortedReturns.length ? sortedReturns[Math.floor(sortedReturns.length / 2)] : null;
   const pooledProfitFactor = grossLoss > 0 ? round4(grossProfit / grossLoss) : null;
@@ -436,7 +441,8 @@ export function walkForwardAsxStrategy({
       ? "NOT_PROVEN_INCOMPLETE_BENCHMARK_COVERAGE"
       : meanFoldReturnPct > 0 && meanBenchmarkReturnPct !== null &&
         meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
-        pooledProfitFactor > 1.2 && meanFoldMaxAdverseDrawdownPct < 10
+        pooledProfitFactor > 1.2 && positiveReturnFolds >= minimumPositiveReturnFolds &&
+        maxFoldMaxAdverseDrawdownPct !== null && maxFoldMaxAdverseDrawdownPct < 10
         ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
         : "NOT_PROVEN";
 
@@ -474,7 +480,9 @@ export function walkForwardAsxStrategy({
       },
       meanFoldMaxDrawdownPct: meanFoldMaxDrawdownPct === null ? null : round4(meanFoldMaxDrawdownPct),
       meanFoldMaxAdverseDrawdownPct: meanFoldMaxAdverseDrawdownPct === null ? null : round4(meanFoldMaxAdverseDrawdownPct),
-      positiveReturnFolds: folds.filter(fold => fold.returnPct > 0).length,
+      maxFoldMaxAdverseDrawdownPct: maxFoldMaxAdverseDrawdownPct === null ? null : round4(maxFoldMaxAdverseDrawdownPct),
+      positiveReturnFolds,
+      minimumPositiveReturnFolds,
       foldCount,
       minimumOutOfSampleTrades,
       assessment
