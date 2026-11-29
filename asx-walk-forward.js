@@ -1,5 +1,5 @@
 // Chronological, fixed-rule ASX walk-forward research.
-// Signals use only completed bars available at the prior close; simulated entries use the next daily open.
+// Signals become available after the 17:00 Australia/Sydney session close; entries use the next daily open.
 // This is deterministic research, not a trained predictive model or an execution route.
 import {
   EDGE_MAX_POSITION_AUD, EDGE_MIN_CASH_RESERVE_AUD, EDGE_RISK_PER_TRADE_PCT,
@@ -16,7 +16,7 @@ const SYDNEY_FORMATTER = new Intl.DateTimeFormat("en-AU", {
 });
 
 function sydneyClock(value) {
-  const ms = value instanceof Date ? value.getTime() : Number(value);
+  const ms = value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : Number(value);
   if (!Number.isFinite(ms)) return null;
   const parts = SYDNEY_FORMATTER.formatToParts(new Date(ms));
   const fields = Object.fromEntries(parts.filter(part => part.type !== "literal").map(part => [part.type, part.value]));
