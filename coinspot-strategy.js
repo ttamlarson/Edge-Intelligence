@@ -1,5 +1,5 @@
 // CoinSpot-aware, long-only research backtester. No order execution.
-const finite = x => Number.isFinite(Number(x)) ? Number(x) : null;
+const finite = x => typeof x === "number" && Number.isFinite(x) ? x : null;
 const round = x => Math.round((x + Number.EPSILON) * 100) / 100;
 function ema(values, period) {
   if (values.length < period) return null;
@@ -31,8 +31,8 @@ export function validateCoinSpotCandles(candles) {
     throw Error("At least 300 and no more than 50,000 hourly candles are required.");
   let last = -Infinity;
   return candles.map(c => {
-    const timestamp = Date.parse(c.timestamp);
-    const open = finite(c.open), high = finite(c.high), low = finite(c.low), close = finite(c.close), volume = finite(c.volume);
+    const timestamp = typeof c?.timestamp === "string" ? Date.parse(c.timestamp) : Number.NaN;
+    const open = finite(c?.open), high = finite(c?.high), low = finite(c?.low), close = finite(c?.close), volume = finite(c?.volume);
     if (!Number.isFinite(timestamp) || timestamp <= last || ![open, high, low, close, volume].every(Number.isFinite) ||
       Math.min(open, high, low, close) <= 0 || high < Math.max(open, close) ||
       low > Math.min(open, close) || high < low || volume < 0)
@@ -41,8 +41,20 @@ export function validateCoinSpotCandles(candles) {
     return { timestamp: new Date(timestamp).toISOString(), open, high, low, close, volume };
   });
 }
-function runSegment(candles, start, end, costs) {
-  let cash = 100, position = null, peak = 100, maxDrawdown = 0, dailyLoss = 0, activeDay = "";
+function assertContiguousHourlyCandles(candles) {
+  for (let index = 1; index < candles.length; index++) {
+    if (Date.parse(candles[index].timestamp) - Date.parse(candles[index - 1].timestamp) !== 3600000) {
+      throw Error("Chronological crypto research requires a complete, contiguous hourly candle series.");
+    }
+  }
+  return candles;
+}
+
+function runSegment(candles, start, end, costs, startingCapital = 100) {
+  const dailyLossLimit = startingCapital * 0.03;
+  const allocationCap = startingCapital * 0.5;
+  const cashReserve = startingCapital * 0.5;
+  let cash = startingCapital, position = null, peak = startingCapital, maxDrawdown = 0, dailyLoss = 0, activeDay = "";
   const trades = [];
   const skipped = { positionOpen: 0, dailyLossLimit: 0, trendFilter: 0, rsiFilter: 0, volatilityFilter: 0, insufficientCapitalOrRisk: 0 };
   let evaluatedBars = 0, eligibleSignals = 0;
@@ -66,6 +78,7 @@ function runSegment(candles, start, end, costs) {
         const pnl = proceeds - position.cost;
         cash += proceeds;
         trades.push({
+          signalAt: position.signalAt, signalAvailableAt: position.signalAvailableAt,
           entryAt: position.openedAt, exitAt: bar.timestamp,
           entry: round(position.entry), exit: round(exit),
           stopPrice: round(position.stop), targetPrice: round(position.target),
@@ -76,46 +89,65 @@ function runSegment(candles, start, end, costs) {
       }
     }
     if (position) { skipped.positionOpen++; }
-    else if (dailyLoss >= 3) { skipped.dailyLossLimit++; }
+    else if (dailyLoss >= dailyLossLimit) { skipped.dailyLossLimit++; }
     else if (!(fast > slow && bar.close > fast)) { skipped.trendFilter++; }
     else if (!(momentum >= 50 && momentum <= 68)) { skipped.rsiFilter++; }
     else if (!(volatility > 0)) { skipped.volatilityFilter++; }
     else if (i + 1 < end) {
       eligibleSignals++;
       const next = candles[i + 1], entry = next.open * (1 + (costs.slippageBps + costs.spreadBps / 2) / 10000);
-      const riskBudget = Math.min(cash * 0.01, 3 - dailyLoss), spend = Math.min(50, Math.max(0, cash - 50));
+      const riskBudget = Math.min(cash * 0.01, dailyLossLimit - dailyLoss);
+      const spend = Math.min(allocationCap, Math.max(0, cash - cashReserve));
       const stop = entry - 2 * volatility, target = entry + 3 * volatility;
       const quantity = Math.min(spend / (entry * (1 + costs.feeRate)), riskBudget / (entry - stop));
       const cost = quantity * entry * (1 + costs.feeRate);
-      if (cost >= 10 && cost <= spend) { cash -= cost; position = { openedAt: next.timestamp, entry, quantity, cost, stop, target }; }
+      if (cost >= 10 && cost <= spend) {
+        cash -= cost;
+        position = {
+          signalAt: bar.timestamp,
+          signalAvailableAt: new Date(Date.parse(bar.timestamp) + 3600000).toISOString(),
+          openedAt: next.timestamp, entry, quantity, cost, stop, target
+        };
+      }
       else skipped.insufficientCapitalOrRisk++;
     }
-    const liquidationMark = position
+    const positionActive = position && Date.parse(position.openedAt) <= Date.parse(bar.timestamp);
+    const liquidationMark = positionActive
       ? position.quantity * bar.close *
         (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
-      : 0;
+      : position ? position.cost : 0;
+    // A signal on this candle cannot create an open position until the next
+    // candle. Restore its reserved entry cost to equity until that open occurs.
     const equity = cash + liquidationMark;
     peak = Math.max(peak, equity); maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
   }
   const winners = trades.filter(t => t.pnlQuote > 0), losers = trades.filter(t => t.pnlQuote < 0);
   const grossWins = winners.reduce((sum, t) => sum + t.pnlQuote, 0), grossLosses = -losers.reduce((sum, t) => sum + t.pnlQuote, 0);
-  const endingEquityQuote = round(cash + (position ? position.quantity * candles[end - 1].close : 0));
-  return { trades: trades.length, wins: winners.length, losses: losers.length,
+  const finalMark = position
+    ? position.quantity * candles[end - 1].close *
+      (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
+    : 0;
+  const endingEquityQuote = round(cash + finalMark);
+  return { startingCapitalQuote: round(startingCapital),
+    dailyLossLimitQuote: round(dailyLossLimit), allocationCapQuote: round(allocationCap),
+    cashReserveQuote: round(cashReserve),
+    trades: trades.length, wins: winners.length, losses: losers.length,
     winRatePct: trades.length ? round(winners.length / trades.length * 100) : 0,
     netPnlQuote: round(trades.reduce((sum, t) => sum + t.pnlQuote, 0)),
-    endingEquityQuote, returnPct: round((endingEquityQuote - 100) / 100 * 100),
+    endingEquityQuote, returnPct: round((endingEquityQuote - startingCapital) / startingCapital * 100),
     profitFactor: grossLosses ? Number((grossWins / grossLosses).toFixed(3)) : grossWins ? null : 0,
     maxDrawdownPct: round(maxDrawdown * 100), evaluatedBars, eligibleSignals,
     skipped, dateRange: { from: candles[Math.max(60, start)]?.timestamp ?? null, to: candles[end - 1]?.timestamp ?? null },
     tradesDetail: trades };
 }
 export function backtestCoinSpotTrend({ candles, startingCapital = 100, startingCapitalAud, quoteCurrency = "AUD", feeRate = .001, slippageBps = 15, spreadBps = 10, trainFraction = .7 } = {}) {
-  const validated = validateCoinSpotCandles(candles);
+  const validated = assertContiguousHourlyCandles(validateCoinSpotCandles(candles));
   if ((startingCapitalAud !== undefined && startingCapitalAud !== 100) || startingCapital !== 100 || !/^[A-Z]{3,5}$/.test(quoteCurrency) || ![feeRate, slippageBps, spreadBps, trainFraction].every(Number.isFinite) ||
     feeRate < 0 || slippageBps < 0 || spreadBps < 0 || trainFraction < .5 || trainFraction > .85)
     throw Error("Invalid backtest assumptions.");
   const split = Math.floor(validated.length * trainFraction), costs = { feeRate, slippageBps, spreadBps };
-  const inSample = runSegment(validated, 60, split, costs), outOfSample = runSegment(validated, split, validated.length, costs);
+  const inSample = runSegment(validated, 60, split, costs, startingCapital);
+  const outOfSample = runSegment(validated, split, validated.length, costs, startingCapital);
   const minimumOutOfSampleTrades = 30;
   const assessment = outOfSample.trades < minimumOutOfSampleTrades ? "INSUFFICIENT_OUT_OF_SAMPLE_TRADES" :
     outOfSample.netPnlQuote > 0 && outOfSample.profitFactor > 1.2 && outOfSample.maxDrawdownPct < 10
@@ -158,7 +190,7 @@ export function walkForwardCoinSpotTrend({
   initialHistoryFraction = 0.6, foldCount = 3,
   minimumOutOfSampleTrades = 30, now = Date.now()
 } = {}) {
-  const data = validateCoinSpotCandles(candles);
+  const data = assertContiguousHourlyCandles(validateCoinSpotCandles(candles));
   const ticker = String(market || "").toUpperCase();
   const clock = now instanceof Date ? now.getTime() : typeof now === "string" ? Date.parse(now) : Number(now);
   if (!/^[A-Z0-9]{2,20}$/.test(ticker) || typeof source !== "string" || !source.trim() || source.length > 200 ||
@@ -170,11 +202,6 @@ export function walkForwardCoinSpotTrend({
       !Number.isInteger(minimumOutOfSampleTrades) || minimumOutOfSampleTrades < 1 ||
       !Number.isFinite(clock)) {
     throw Error("Invalid crypto walk-forward symbol, source, currency, cost, clock or fold assumptions.");
-  }
-  for (let i = 1; i < data.length; i++) {
-    if (Date.parse(data[i].timestamp) - Date.parse(data[i - 1].timestamp) !== 3600000) {
-      throw Error("Chronological crypto walk-forward requires a complete, contiguous hourly candle series.");
-    }
   }
   const latestMs = Date.parse(data.at(-1).timestamp);
   if (latestMs > clock + 5 * 60_000) throw Error("Crypto research data contains a future-dated hourly candle.");
@@ -190,7 +217,7 @@ export function walkForwardCoinSpotTrend({
   for (let foldIndex = 0; foldIndex < foldCount; foldIndex++) {
     const startIndex = initialHistoryBars + Math.floor(foldIndex * outOfSampleBars / foldCount);
     const endIndex = initialHistoryBars + Math.floor((foldIndex + 1) * outOfSampleBars / foldCount);
-    const simulated = runSegment(data, startIndex, endIndex, costs);
+    const simulated = runSegment(data, startIndex, endIndex, costs, startingCapital);
     folds.push({
       fold: foldIndex + 1,
       priorHistoryBars: startIndex,
@@ -208,20 +235,31 @@ export function walkForwardCoinSpotTrend({
   const grossProfit = winners.reduce((sum, trade) => sum + trade.pnlQuote, 0);
   const grossLoss = -losers.reduce((sum, trade) => sum + trade.pnlQuote, 0);
   const meanFoldReturnPct = folds.reduce((sum, fold) => sum + fold.returnPct, 0) / folds.length;
-  const benchmarkReturns = folds.map(fold => fold.benchmark.returnPct).filter(Number.isFinite);
-  const meanBenchmarkReturnPct = benchmarkReturns.length
-    ? benchmarkReturns.reduce((sum, value) => sum + value, 0) / benchmarkReturns.length
+  const validBenchmarkFolds = folds.filter(fold =>
+    fold.benchmark?.status === "SIMULATED_BUY_AND_HOLD_REFERENCE" &&
+    Number.isFinite(fold.benchmark.returnPct) &&
+    Number.isFinite(fold.benchmark.profitLossQuote)
+  );
+  const benchmarkCoverageComplete = validBenchmarkFolds.length === folds.length;
+  const meanBenchmarkReturnPct = benchmarkCoverageComplete
+    ? validBenchmarkFolds.reduce((sum, fold) => sum + fold.benchmark.returnPct, 0) / validBenchmarkFolds.length
     : null;
   const meanFoldMaxDrawdownPct = folds.reduce((sum, fold) => sum + fold.maxDrawdownPct, 0) / folds.length;
+  const maxFoldMaxDrawdownPct = Math.max(...folds.map(fold => fold.maxDrawdownPct));
+  const positiveReturnFolds = folds.filter(fold => fold.returnPct > 0).length;
+  const minimumPositiveReturnFolds = Math.ceil(foldCount * 2 / 3);
   const pooledProfitFactor = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(3)) : null;
   const pooledWinRatePct = trades.length ? round(winners.length / trades.length * 100) : null;
   const assessment = trades.length < minimumOutOfSampleTrades
     ? "INSUFFICIENT_OUT_OF_SAMPLE_TRADES"
-    : meanBenchmarkReturnPct !== null && meanFoldReturnPct > 0 &&
-      meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
-      pooledProfitFactor > 1.2 && meanFoldMaxDrawdownPct < 10
-      ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
-      : "NOT_PROVEN";
+    : !benchmarkCoverageComplete
+      ? "NOT_PROVEN_INCOMPLETE_BENCHMARK_COVERAGE"
+      : meanFoldReturnPct > 0 && meanBenchmarkReturnPct !== null &&
+        meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
+        pooledProfitFactor > 1.2 && positiveReturnFolds >= minimumPositiveReturnFolds &&
+        maxFoldMaxDrawdownPct < 10
+        ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
+        : "NOT_PROVEN";
 
   return {
     strategy: "EMA_TREND_PULLBACK_1H_V1",
@@ -238,7 +276,7 @@ export function walkForwardCoinSpotTrend({
       initialHistoryBars,
       outOfSampleBars
     },
-    methodology: "Fixed EMA20/EMA50 trend and RSI 50–68 pullback screen; next-hour-open entries; 1% equity risk budget, 50% allocation ceiling, daily realised-loss pause, 0.1% fee, configured slippage and spread; stop-first hourly OHLC exits with worse-open gap handling; fold-end liquidation.",
+    methodology: "Fixed EMA20/EMA50 trend and RSI 50–68 pullback screen; signals use completed hourly bars and enter at the next hour open; 1% equity risk budget, 50% allocation ceiling and 50% cash reserve scaled to each fold's starting capital; 3% starting-capital daily realised-loss pause; modeled fee, slippage and spread; stop-first hourly OHLC exits with worse-open gap handling; fold-end liquidation.",
     comparison: "Each fold resets the same configured virtual quote-currency capital. The buy-and-hold reference uses a separate 50% starting-capital allocation; it is a benchmark, not a risk-matched strategy.",
     parameterPolicy: "FIXED_RULES_NO_FITTING",
     startingCapital,
@@ -250,8 +288,16 @@ export function walkForwardCoinSpotTrend({
       pooledProfitFactor,
       meanFoldReturnPct: round(meanFoldReturnPct),
       meanBenchmarkReturnPct: meanBenchmarkReturnPct === null ? null : round(meanBenchmarkReturnPct),
+      benchmarkCoverage: {
+        validFoldCount: validBenchmarkFolds.length,
+        totalFoldCount: folds.length,
+        complete: benchmarkCoverageComplete,
+        missingFolds: folds.filter(fold => !validBenchmarkFolds.includes(fold)).map(fold => fold.fold)
+      },
       meanFoldMaxDrawdownPct: round(meanFoldMaxDrawdownPct),
-      positiveReturnFolds: folds.filter(fold => fold.returnPct > 0).length,
+      maxFoldMaxDrawdownPct: round(maxFoldMaxDrawdownPct),
+      positiveReturnFolds,
+      minimumPositiveReturnFolds,
       foldCount,
       minimumOutOfSampleTrades,
       assessment
