@@ -159,3 +159,20 @@ test("walk-forward rejects null clocks and unbounded out-of-sample thresholds", 
     minimumOutOfSampleTrades: 10001
   }), /invalid.*walk-forward/i);
 });
+
+test("walk-forward rejects numeric-string and boolean OHLCV values instead of coercing them", () => {
+  const { dailyCandles, fourHourCandles, now } = fixtures();
+
+  const stringPrice = dailyCandles.map(candle => ({ ...candle }));
+  stringPrice[100].open = String(stringPrice[100].open);
+  assert.throws(() => walkForwardEarlyReversalShadow({
+    dailyCandles: stringPrice, fourHourCandles, market: "BTC/AUD", now
+  }), /invalid, unordered, incomplete or misaligned OHLCV data/i);
+
+  const booleanVolume = fourHourCandles.map(candle => ({ ...candle }));
+  booleanVolume[100].volume = true;
+  assert.throws(() => walkForwardEarlyReversalShadow({
+    dailyCandles, fourHourCandles: booleanVolume, market: "BTC/AUD", now
+  }), /invalid, unordered, incomplete or misaligned OHLCV data/i);
+});
+

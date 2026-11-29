@@ -20,7 +20,7 @@ const CONFIG = Object.freeze({
   minimumNotionalAud: 10
 });
 const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
-const finite = value => value === null || value === undefined || value === "" ? null : Number.isFinite(Number(value)) ? Number(value) : null;
+const finite = value => typeof value === "number" && Number.isFinite(value) ? value : null;
 
 function validateBars(candles, interval, label) {
   if (!Array.isArray(candles) || candles.length > 50000) {
@@ -28,7 +28,7 @@ function validateBars(candles, interval, label) {
   }
   let previous = -Infinity;
   return candles.map(candle => {
-    const timestamp = Date.parse(candle?.timestamp || "");
+    const timestamp = typeof candle?.timestamp === "string" ? Date.parse(candle.timestamp) : Number.NaN;
     const open = finite(candle?.open), high = finite(candle?.high);
     const low = finite(candle?.low), close = finite(candle?.close);
     const volume = finite(candle?.volume);
