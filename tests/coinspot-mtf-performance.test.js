@@ -244,6 +244,36 @@ test("withholds as-of performance when an open-position entry fee or fill cost d
   assert.equal(p.paperTradeFeedback.sampleComplete,false);
 });
 
+test("withholds headline and trade statistics when the retained closed-trade collection is malformed", () => {
+  const account = {
+    ...base,
+    equityAud: 101,
+    realizedPnlAud: 1,
+    closedTrades: { 0: closedTrade({closedAt:now,pnlAud:1}), length: 1 }
+  };
+  const p = calculateMtfPaperPerformance(account, now);
+  assert.equal(p.closedTrades, 0);
+  assert.equal(p.retainedClosedTradeRecords, 0);
+  assert.equal(p.invalidClosedTradeCollection, true);
+  assert.equal(p.closedTradeStatisticsAvailable, false);
+  assert.equal(p.realizedPnlAud, null);
+  assert.equal(p.equityAud, null);
+  assert.equal(p.netPnlAud, null);
+  assert.equal(p.returnPct, null);
+  assert.equal(p.feesPaidAud, null);
+  assert.equal(p.feesPaidComplete, false);
+  assert.equal(p.rollingWindowsComplete, false);
+  assert.equal(p.winningTrades, null);
+  assert.equal(p.winRatePct, null);
+  assert.equal(p.profitFactor, null);
+  assert.equal(p.performanceDataIntegrityStatus, "INVALID_CLOSED_TRADE_COLLECTION");
+  assert.equal(p.asOfSnapshotStatus, "INCOMPLETE_CLOSED_TRADE_COLLECTION");
+  assert.equal(p.paperTradeFeedback.status, "INCOMPLETE_LEDGER_DATA");
+  assert.equal(p.paperTradeFeedback.sampleComplete, false);
+  assert.equal(p.paperTradeFeedback.invalidClosedTradeCollection, true);
+  assert.deepEqual(p.paperTradeFeedback.byEntryModel, []);
+});
+
 test("rejects an invalid calculation clock", () => assert.throws(() => calculateMtfPaperPerformance(base, "not-a-date"), /Invalid performance/));
 
 test("does not coerce malformed financial values or ambiguous close timestamps into performance", () => {
