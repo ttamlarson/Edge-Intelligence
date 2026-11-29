@@ -512,3 +512,17 @@ Updated after local implementation and automated verification on `edge-productio
 - Validation boundary: source changes are isolated on `edge-asx-walkforward-integrity-20261129`; CI, syntax checks and Pages build must pass before merge or deployment. No source/licensing verification or profitability claim is implied.
 - All changes are historical research and simulated paper-only behavior. Existing localStorage keys, portfolio ledgers and Worker KV records are not reset or migrated.
 - [x] Cloudflare Pages project build configuration is persisted as `npm run build:pages` with `dist` as the output directory; the next branch preview must confirm the Cloudflare-side build. Production branch remains `main`.
+
+
+## 2026-11-29 — Crypto walk-forward capital and timing integrity
+
+- [x] Pass each configured fold's virtual starting capital into the deterministic simulator; scale the 1% equity risk budget, 3% daily realised-loss pause, 50% allocation cap and 50% cash reserve to that capital instead of silently using AUD/quote 100 defaults.
+- [x] Calculate fold return and drawdown from the same configured starting equity and preserve exact realized P&L before display rounding.
+- [x] Defer the entry mark until the next hourly candle opens; a signal candle cannot show a position that has not yet been entered.
+- [x] Record signal time, hourly signal-availability time and next-hour entry time on each simulated trade.
+- [x] Reject non-numeric OHLCV coercions and require contiguous hourly data for both the 70/30 backtest and chronological walk-forward.
+- [x] Require complete buy-and-hold benchmark coverage, positive returns in at least two-thirds of folds and worst-fold drawdown below the 10% research screen before advancing.
+- [x] Expose configured capital, benchmark coverage, positive-fold count and worst-fold drawdown in the crypto research UI.
+- Regression tests added for custom capital accounting, strict candle types, missing hourly intervals, signal/entry chronology and UI diagnostics.
+- Validation pending CI and Pages preview. No data source is newly connected or independently verified; no profitability claim is made.
+- All crypto behavior remains deterministic historical simulation and paper-only research. No broker credentials, live order routes or real-money execution were added.
