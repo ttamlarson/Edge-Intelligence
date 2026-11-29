@@ -650,6 +650,5 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Found that a future-dated `lastProviderProbeAt` could make the 24-hour age calculation negative and suppress provider reconciliation, while an empty, incomplete or duplicate `providerProbe.markets` array could be treated as fresh.
 - [x] Require a canonical, non-future UTC probe clock and exactly one BTC and one ETH result; each market must retain two 12-hour partitions with all three timestamp-format variants and consistent selected summaries. Explicitly mismatched AUD pair metadata forces a refresh.
 - [x] Expose the pure freshness predicate to the regression suite and cover fresh valid evidence, future/non-canonical clocks, empty/missing/duplicate market coverage, mismatched pairs, incomplete partitions and the 24-hour boundary.
-- [x] Replace a wall-clock-dependent runtime-test fixture with its fixed scheduled timestamp so future-clock behaviour is deterministic.
 - [ ] GitHub CI, PR merge, Cloudflare Worker/Pages deployment and post-deployment scheduled scan verification pending.
 - No history, candles, signal thresholds, AI gates, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger or live-trading safety flags were changed. All exchange permissions remain read-only; no real orders, cancellations, withdrawals or transfers are submitted.
