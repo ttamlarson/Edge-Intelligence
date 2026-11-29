@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { walkForwardAsxStrategy } from "../asx-walk-forward.js";
 import { evaluateAsxSwingSetup } from "../autonomous-engine.js";
 
-function makeBars(count = 210) {
+function makeBars(count = 210, startAt = Date.UTC(2025, 0, 1)) {
   return Array.from({ length: count }, (_, index) => {
     const close = 10 + index * 0.03;
     const open = index === 0 ? close - 0.01 : 10 + (index - 1) * 0.03;
     return {
-      timestamp: new Date(Date.UTC(2025, 0, 1 + index)).toISOString(),
+      timestamp: new Date(startAt + index * 24 * 60 * 60 * 1000).toISOString(),
       open, high: Math.max(open, close) + 0.01,
       low: Math.min(open, close) - 0.01,
       close
@@ -32,10 +32,22 @@ test("ASX walk-forward uses chronological prior history and next-session open en
   assert.equal(result.folds[0].testStartAt, bars[Math.floor(bars.length * 0.6)].timestamp);
   assert.equal(result.summary.assessment, "INSUFFICIENT_OUT_OF_SAMPLE_TRADES");
   const firstTrade = result.folds.flatMap(fold => fold.trades)[0];
-  if (firstTrade) {
-    assert.equal(firstTrade.entryPrice, bars.find(bar => bar.timestamp === firstTrade.entryAt).open);
-    assert.ok(Date.parse(firstTrade.signalAt) < Date.parse(firstTrade.entryAt));
-  }
+  assert.ok(firstTrade, "synthetic trend fixture should produce a deterministic research trade");
+  assert.equal(firstTrade.entryPrice, bars.find(bar => bar.timestamp === firstTrade.entryAt).open);
+  assert.ok(Date.parse(firstTrade.signalAt) < Date.parse(firstTrade.signalAvailableAt));
+  assert.ok(Date.parse(firstTrade.signalAvailableAt) < Date.parse(firstTrade.entryAt));
+  const closeParts = new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Sydney", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(firstTrade.signalAvailableAt));
+  assert.equal(closeParts.find(part => part.type === "hour").value, "17");
+  assert.equal(closeParts.find(part => part.type === "minute").value, "00");
+  assert.ok(result.folds.every(fold => fold.maxAdverseDrawdownPct >= fold.maxDrawdownPct - 0.0001));
+  assert.equal(
+    result.summary.maxFoldMaxAdverseDrawdownPct,
+    Math.round(Math.max(...result.folds.map(fold => fold.maxAdverseDrawdownPct)) * 10000) / 10000
+  );
+  assert.equal(result.summary.positiveReturnFolds, result.folds.filter(fold => fold.returnPct > 0).length);
+  assert.equal(result.summary.minimumPositiveReturnFolds, 2);
   assert.match(result.disclaimer, /not a trained predictive model/i);
 });
 
@@ -174,4 +186,59 @@ test("ASX walk-forward excludes an unavailable buy-and-hold benchmark when no wh
   assert.ok(result.folds.every(fold => fold.benchmark.status === "NO_BENCHMARK_POSITION"));
   assert.ok(result.folds.every(fold => fold.benchmark.returnPct === null));
   assert.equal(result.summary.meanBenchmarkReturnPct, null);
+});
+
+
+
+test("ASX walk-forward timestamps signal availability at the Sydney close in daylight saving time", () => {
+  const bars = makeBars(210, Date.UTC(2024, 8, 1));
+  const result = walkForwardAsxStrategy({
+    symbol: "BHP", bars, source: "Synthetic test fixture only",
+    startingCapitalAud: 5000, costs: {
+      commissionRate: 0, minimumCommissionAud: 0, gstRate: 0, slippageBps: 0
+    }
+  });
+  const firstTrade = result.folds.flatMap(fold => fold.trades)[0];
+  assert.ok(firstTrade);
+  const parts = new Intl.DateTimeFormat("en-AU", {
+    timeZone: "Australia/Sydney", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(firstTrade.signalAvailableAt));
+  assert.equal(parts.find(part => part.type === "hour").value, "17");
+  assert.equal(parts.find(part => part.type === "minute").value, "00");
+  assert.equal(new Date(firstTrade.signalAvailableAt).getUTCHours(), 6);
+});
+
+
+test("ASX walk-forward rejects coerced OHLC strings, booleans and arrays", () => {
+  for (const invalid of ["12.34", true, [12.34]]) {
+    const bars = makeBars();
+    bars[80] = { ...bars[80], close: invalid };
+    assert.throws(() => walkForwardAsxStrategy({
+      symbol: "BHP", bars, source: "Synthetic test fixture only"
+    }), /Invalid, duplicate-session or unordered ASX OHLC bar/);
+  }
+});
+
+
+test("ASX benchmark comparison is withheld when any fold lacks a valid benchmark", () => {
+  const bars = makeBars();
+  const testStart = Math.floor(bars.length * 0.6);
+  const testBars = bars.length - testStart;
+  const secondFoldStart = testStart + Math.floor(testBars / 3);
+  bars[secondFoldStart] = {
+    ...bars[secondFoldStart],
+    open: 250, high: 250, low: 250, close: 250
+  };
+  const result = walkForwardAsxStrategy({
+    symbol: "BHP", bars, source: "Synthetic test fixture only",
+    startingCapitalAud: 5000, minimumOutOfSampleTrades: 1,
+    costs: { commissionRate: 0, minimumCommissionAud: 0, gstRate: 0, slippageBps: 0 }
+  });
+  assert.equal(result.summary.benchmarkCoverage.validFoldCount, 2);
+  assert.equal(result.summary.benchmarkCoverage.totalFoldCount, 3);
+  assert.equal(result.summary.benchmarkCoverage.complete, false);
+  assert.deepEqual(result.summary.benchmarkCoverage.missingFolds, [2]);
+  assert.equal(result.summary.meanBenchmarkReturnPct, null);
+  assert.notEqual(result.summary.assessment, "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW");
+  assert.equal(result.summary.assessment, "NOT_PROVEN_INCOMPLETE_BENCHMARK_COVERAGE");
 });

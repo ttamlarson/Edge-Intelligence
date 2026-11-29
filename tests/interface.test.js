@@ -67,3 +67,18 @@ test("CoinSpot MTF history panel documents the deployed five-minute UTC schedule
   assert.match(panel, /:00 is reserved for other scheduled engines/);
   assert.doesNotMatch(panel, /15-minute Worker run|15-minute schedule/);
 });
+
+
+
+test("ASX walk-forward UI exposes complete benchmark coverage and adverse drawdown", async () => {
+  const app = await readFile(resolve(root, "app.js"), "utf8");
+  const start = app.indexOf('$("asxWalkForwardBtn")?.addEventListener("click",()=>{');
+  const end = app.indexOf('$("asxResetBtn")?.addEventListener("click",', start);
+  assert.ok(start >= 0 && end > start, "ASX walk-forward handler must exist");
+  const handler = app.slice(start, end);
+  assert.match(handler, /benchmarkCoverage/);
+  assert.match(handler, /coverageLabel/);
+  assert.match(handler, /meanFoldMaxAdverseDrawdownPct/);
+  assert.match(handler, /maxAdverseDrawdownPct/);
+  assert.match(handler, /report\.methodology/);
+});
