@@ -1,7 +1,6 @@
 // Derived performance metrics for the CoinSpot MTF AUD paper ledger.
 // This module never changes the ledger and never manufactures equity-curve points.
 import { MTF_PAPER_CONFIG } from "./coinspot-mtf-paper.js";
-const finite = value => typeof value === "number" && Number.isFinite(value) ? value : 0;
 const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const positiveFinite = value => typeof value === "number" && Number.isFinite(value) && value > 0;
 const withinPriceTolerance = (actual, expected) =>
@@ -107,6 +106,35 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const grossProfit = wins.reduce((sum, value) => sum + value, 0);
   const grossLoss = -losses.reduce((sum, value) => sum + value, 0);
   const tradeHistoryAtLimit = trades.length >= 200;
+  const hasOwnAccountField = key => Boolean(account && Object.prototype.hasOwnProperty.call(account, key));
+  const invalidAccountTotalFields = [];
+  if (!positiveFinite(account?.startingCapitalAud)) invalidAccountTotalFields.push("startingCapitalAud");
+  if (typeof account?.equityAud !== "number" || !Number.isFinite(account.equityAud) || account.equityAud < 0) {
+    invalidAccountTotalFields.push("equityAud");
+  }
+  if (hasOwnAccountField("realizedPnlAud")) {
+    if (typeof account.realizedPnlAud !== "number" || !Number.isFinite(account.realizedPnlAud)) {
+      invalidAccountTotalFields.push("realizedPnlAud");
+    }
+  } else if (tradeHistoryAtLimit) {
+    // A capped retained ledger cannot reconstruct lifetime realised P&L when
+    // its cumulative account total is missing.
+    invalidAccountTotalFields.push("realizedPnlAud");
+  }
+  if (hasOwnAccountField("unrealizedPnlAud")) {
+    if (typeof account.unrealizedPnlAud !== "number" || !Number.isFinite(account.unrealizedPnlAud)) {
+      invalidAccountTotalFields.push("unrealizedPnlAud");
+    }
+  } else if (openPosition) {
+    invalidAccountTotalFields.push("unrealizedPnlAud");
+  }
+  for (const key of ["cashAud", "dailyLossAud"]) {
+    if (hasOwnAccountField(key) &&
+        (typeof account[key] !== "number" || !Number.isFinite(account[key]) || account[key] < 0)) {
+      invalidAccountTotalFields.push(key);
+    }
+  }
+  const invalidAccountTotals = invalidAccountTotalFields.length > 0;
   const hasInvalidCloseEvidence = invalidClosedTradeCount > 0;
   const hasFutureCloseEvidence = futureClosedTradeCount > 0;
   // A partial as-of subset must not be presented as complete closed-trade
@@ -115,7 +143,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   // malformed or dated after the requested as-of clock.
   const closedTradeStatisticsAvailable = !invalidClosedTradeCollection && !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
   const incompleteAsOfLedger = invalidClosedTradeCollection || hasInvalidCloseEvidence ||
-    hasFutureCloseEvidence || invalidOpenPositionCostEvidence;
+    hasFutureCloseEvidence || invalidOpenPositionCostEvidence || invalidAccountTotals;
   // A future-dated close can already be included in cumulative realized P&L
   // and the account equity snapshot. Invalid closes have the same problem:
   // neither headline value can be safely reconciled. Withhold all headline
@@ -123,11 +151,13 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   // The bounded-history cumulative baseline is used only for a clean current
   // snapshot, never for an as-of view that contains future-dated closes.
   const realized = incompleteAsOfLedger ? null :
-    typeof account?.realizedPnlAud === "number" && Number.isFinite(account.realizedPnlAud)
+    hasOwnAccountField("realizedPnlAud")
       ? account.realizedPnlAud : pnl.reduce((sum, value) => sum + value, 0);
-  const unrealized = incompleteAsOfLedger ? null : finite(account?.unrealizedPnlAud);
-  const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
-  const startingCapital = finite(account?.startingCapitalAud);
+  const unrealized = incompleteAsOfLedger ? null :
+    hasOwnAccountField("unrealizedPnlAud") ? account.unrealizedPnlAud : 0;
+  const equity = incompleteAsOfLedger ? null : account.equityAud;
+  const startingCapital = positiveFinite(account?.startingCapitalAud)
+    ? account.startingCapitalAud : null;
   // A capped or as-of-inconsistent retained ledger cannot prove a complete rolling window.
   const rollingWindowsComplete = !tradeHistoryAtLimit && !invalidClosedTradeCollection &&
     !hasInvalidCloseEvidence && !hasFutureCloseEvidence && !invalidOpenPositionCostEvidence;
@@ -185,12 +215,13 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   return {
     paperTradeFeedback,
     currency: "AUD",
-    startingCapitalAud: round(startingCapital),
+    startingCapitalAud: startingCapital === null ? null : round(startingCapital),
     equityAud: equity === null ? null : round(equity),
     realizedPnlAud: realized === null ? null : round(realized),
     unrealizedPnlAud: unrealized === null ? null : round(unrealized),
     netPnlAud: realized === null || unrealized === null ? null : round(realized + unrealized),
-    returnPct: equity !== null && startingCapital > 0 ? round((equity / startingCapital - 1) * 100) : null,
+    returnPct: equity !== null && startingCapital !== null && startingCapital > 0
+      ? round((equity / startingCapital - 1) * 100) : null,
     closedTrades: validTrades.length,
     retainedClosedTradeRecords: trades.length,
     closedTradeStatisticsAvailable,
@@ -199,12 +230,16 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     performanceDataIntegrityStatus: invalidClosedTradeCollection ? "INVALID_CLOSED_TRADE_COLLECTION"
       : invalidClosedTradeCount > 0 ? "INVALID_RETAINED_CLOSES_EXCLUDED"
       : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED"
-        : invalidOpenPositionCostEvidence ? "INVALID_OPEN_POSITION_COSTS" : "VALIDATED_RETAINED_CLOSES",
+        : invalidOpenPositionCostEvidence ? "INVALID_OPEN_POSITION_COSTS"
+      : invalidAccountTotals ? "INVALID_ACCOUNT_TOTALS" : "VALIDATED_RETAINED_CLOSES",
     asOfSnapshotStatus: invalidClosedTradeCollection ? "INCOMPLETE_CLOSED_TRADE_COLLECTION"
       : invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
       futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES"
-        : invalidOpenPositionCostEvidence ? "INCOMPLETE_OPEN_POSITION_COSTS" : "CURRENT",
+        : invalidOpenPositionCostEvidence ? "INCOMPLETE_OPEN_POSITION_COSTS"
+        : invalidAccountTotals ? "INCOMPLETE_ACCOUNT_TOTALS" : "CURRENT",
     invalidOpenPositionCostEvidence,
+    invalidAccountTotals,
+    invalidAccountTotalFields,
     invalidClosedTradeCollection,
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
@@ -227,7 +262,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     rolling7dPnlAud: periodPnl(7 * 24 * 60 * 60 * 1000),
     rolling30dPnlAud: periodPnl(30 * 24 * 60 * 60 * 1000),
     openPosition: Boolean(openPosition),
-    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_AND_OPEN_POSITION_COST_EVIDENCE_ARE_VALID; TRADE_STATISTICS_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES; FEES_INCLUDE_VALIDATED_CLOSED_TRADE_FEES_PLUS_ANY_VALIDATED_OPEN_POSITION_ENTRY_FEE_ONLY_WHEN_RETAINED_HISTORY_IS_UNCAPPED",
+    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_ACCOUNT_TOTALS_RETAINED_CLOSES_AND_OPEN_POSITION_COST_EVIDENCE_ARE_VALID; TRADE_STATISTICS_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES; FEES_INCLUDE_VALIDATED_CLOSED_TRADE_FEES_PLUS_ANY_VALIDATED_OPEN_POSITION_ENTRY_FEE_ONLY_WHEN_RETAINED_HISTORY_IS_UNCAPPED",
     equityCurve: null
   };
 }

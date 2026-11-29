@@ -738,3 +738,11 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Actual paper ledger remains A$100.00 cash/equity, A$0 realised and unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance remains INSUFFICIENT_SAMPLE; no profitability claim is supported.
 - Reporting-only change. The 0.1% fee-per-side model, 15 bps slippage, 0.5% equity risk budget, 25% allocation ceiling, 50 bps spread cap, A$3 daily loss limit, 2.5 ATR initial stop, 3 ATR trailing stop, 30-day maximum holding period, BTC/AUD and ETH/AUD allowlists, CoinSpot read-only permissions, paper ledger and all live-trading safety flags remain unchanged. No real orders, cancellations, withdrawals or transfers were submitted.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding; no authenticated owner browser session was available to this run.
+
+
+## 2026-11-30 — CoinSpot MTF account-total performance integrity
+
+- [x] Withhold account-level equity, realised/unrealised P&L, return and fee totals when present account financial totals are malformed or non-finite, even when retained close records are valid.
+- [x] Report the exact malformed account-total fields instead of coercing them to zero.
+- [x] Do not reconstruct lifetime realised P&L from the newest 200 retained closes when the cumulative account total is missing.
+- [x] Keep independently validated closed-trade statistics available when only account-level totals are malformed; do not alter the paper ledger or any trading/risk controls.
