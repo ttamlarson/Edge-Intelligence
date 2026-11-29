@@ -43,6 +43,22 @@ test("CoinSpot provider probes refresh future clocks and incomplete BTC/ETH cove
       probeMarket("ETH")
     ] }
   }, clock), true, "each market must retain both validated sub-day partitions");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
+        { variants: [variants[0], variants[2]] }, { variants }
+      ] } },
+      probeMarket("ETH")
+    ] }
+  }, clock), true, "a missing timestamp variant must force a refresh");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
+        { variants: [variants[0], variants[0], variants[2]] }, { variants }
+      ] } },
+      probeMarket("ETH")
+    ] }
+  }, clock), true, "duplicate timestamp variants must not satisfy coverage");
   assert.equal(__test.coinSpotMtfProviderProbeRequired(valid, clock - 24 * 60 * 60 * 1000), true,
     "the normal 24-hour refresh interval remains enforced");
 });
