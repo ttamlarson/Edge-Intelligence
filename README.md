@@ -98,7 +98,7 @@ The connector uses daily historical bars only. DataCedar's documentation describ
 
 Required Worker secret: `DATACEDAR_API_KEY`. The existing localStorage key `edge-asx-paper-v1` and saved positions are unchanged.
 
-## Live execution preparation (locked)
+## Live execution is not implemented (paper-only)
 
 The proposed live account limits are AUD 100 maximum allocated capital, AUD 20 maximum realised daily loss, AUD 25 maximum individual order notional, and one open position. These are hard ceilings for the initial release, not a target allocation or a profitability claim.
 
