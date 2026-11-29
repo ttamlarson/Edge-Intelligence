@@ -535,4 +535,9 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Restrict CSV numeric cells to finite decimal tokens; reject hexadecimal-style coercions rather than treating them as OHLCV prices.
 - [x] Add regression tests for rejected ambiguous timestamps, valid UTC-offset equivalence and malformed numeric tokens.
 - Research and CSV ingestion only: no MTF entry thresholds, paper ledger, fee/slippage settings, sizing, stops, loss limits, live-execution settings or credentials are changed.
-- [ ] Verify CI, production Pages and scheduled paper-engine runtime after merge. No profitability claim is made.
+- [x] GitHub CI after merge passed: 461 tests, zero failures; JavaScript syntax checks and static Pages build passed.
+- [x] Cloudflare Worker deployment #222 succeeded for commit `8e55b49c3703b76c351c655dd5227f9515223b60`; Worker v198 (`34aac602-9bbb-4543-8650-70aca4c46641`) received 100% production traffic.
+- [x] Cloudflare Pages production deployment `4088e9a7-9069-4c3d-867d-1469c0616740` completed successfully for the same commit.
+- [x] Verified a real scheduled MTF execution on Worker v198 at `2026-11-29T01:15:40.102Z`: outcome `ok`, 2,846 ms wall time, 63 ms CPU, two history requests, `COLLECTING_LIVE_DAY`, and no runtime error.
+- [x] Verified persisted paper account/status reconciliation: 17 fields compared, zero mismatches; history and strategy revisions match exactly.
+- The first paper trade remains correctly blocked by bearish daily/four-hour trends, negative long-term slopes and absent entry triggers on both BTC/AUD and ETH/AUD. No profitability claim is made.
