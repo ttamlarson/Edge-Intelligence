@@ -69,22 +69,40 @@ export function normalizeCoinSpotCompletedOrders({coin,payload}={}) {
   const symbol=String(coin||"").toUpperCase();
   if(!ALLOWED.has(symbol)) throw new Error("Only BTC/AUD and ETH/AUD history is enabled.");
   if(payload?.status!=="ok"||!Array.isArray(payload.buyorders)||!Array.isArray(payload.sellorders)) throw new Error("CoinSpot completed market-order response is malformed.");
-  const rows=[...payload.buyorders,...payload.sellorders],seen=new Set(),trades=[];
-  for(const row of rows){
-    if(!row || typeof row !== "object" || Array.isArray(row) ||
-        typeof row.market !== "string" || row.market.trim().length === 0) {
-      throw new Error("COINSPOT_HISTORY_SCHEMA_MISMATCH: CoinSpot completed-order row is missing its market identity.");
+  // CoinSpot returns separate buy/sell arrays but no stable fill ID. The same
+  // executed fill can therefore be mirrored once on each side. Reconcile exact
+  // signatures as multisets: count the larger side multiplicity, not just one,
+  // so repeated indistinguishable fills are not silently collapsed.
+  const bySignature = new Map();
+  const collect = (rows, side) => {
+    for (const row of rows) {
+      if (!row || typeof row !== "object" || Array.isArray(row) ||
+          typeof row.market !== "string" || row.market.trim().length === 0) {
+        throw new Error("COINSPOT_HISTORY_SCHEMA_MISMATCH: CoinSpot completed-order row is missing its market identity.");
+      }
+      if (row.market !== symbol + "/AUD") continue;
+      const timestamp = parseCoinSpotTimestamp(row.solddate);
+      const price = finite(row.rate), amount = finite(row.amount), total = finite(row.total);
+      if (timestamp === null || price === null || price <= 0 ||
+          amount === null || amount <= 0 || total === null || total <= 0) {
+        throw new Error("COINSPOT_HISTORY_SCHEMA_MISMATCH: malformed " + symbol + "/AUD completed-order row.");
+      }
+      const key = [timestamp, price, amount, total].join("|");
+      let item = bySignature.get(key);
+      if (!item) {
+        item = { trade: { timestamp, price, amount, totalAud: total }, buyCount: 0, sellCount: 0 };
+        bySignature.set(key, item);
+      }
+      item[side]++;
     }
-    if(row.market!==symbol+"/AUD") continue;
-    const timestamp=parseCoinSpotTimestamp(row.solddate),price=finite(row.rate),amount=finite(row.amount),total=finite(row.total);
-    if(timestamp===null ||
-        price===null || price<=0 || amount===null || amount<=0 || total===null || total<=0) {
-      throw new Error("COINSPOT_HISTORY_SCHEMA_MISMATCH: malformed "+symbol+"/AUD completed-order row.");
-    }
-    const key=[timestamp,price,amount,total].join("|");
-    if(seen.has(key)) continue;
-    seen.add(key);
-    trades.push({timestamp,price,amount,totalAud:total});
+  };
+  collect(payload.buyorders, "buyCount");
+  collect(payload.sellorders, "sellCount");
+
+  const trades = [];
+  for (const item of bySignature.values()) {
+    const multiplicity = Math.max(item.buyCount, item.sellCount);
+    for (let index = 0; index < multiplicity; index++) trades.push({ ...item.trade });
   }
   trades.sort((a,b)=>a.timestamp-b.timestamp);
   return trades;
