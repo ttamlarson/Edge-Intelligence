@@ -1021,10 +1021,16 @@ function coinSpotMtfProviderProbeRequired(state, clock) {
       const partitions = market?.readOnlyHistory?.partitionHistory;
       return !Array.isArray(partitions) ||
         partitions.length !== 2 ||
-        partitions.some(window =>
-          !Array.isArray(window.variants) || window.variants.length !== 3 ||
-          !coinSpotEpochMsPartitionSummaryMatches(window)
-        );
+        partitions.some(window => {
+          const variants = window?.variants;
+          const expectedFormats = ["epoch", "epoch-string", "epoch-ms"];
+          const hasExactFormats = Array.isArray(variants) &&
+            variants.length === expectedFormats.length &&
+            expectedFormats.every(format =>
+              variants.filter(variant => variant?.format === format).length === 1
+            );
+          return !hasExactFormats || !coinSpotEpochMsPartitionSummaryMatches(window);
+        });
     });
   // Future-dated or non-canonical KV clocks are not evidence of a recent
   // provider check. Re-probe rather than letting clock corruption defer it.
