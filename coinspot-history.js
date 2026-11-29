@@ -110,15 +110,23 @@ export function normalizeCoinSpotCompletedOrders({coin,payload}={}) {
 
 export function aggregateCoinSpotTrades(trades, intervalMs) {
   if(!Array.isArray(trades)||!Number.isInteger(intervalMs)||intervalMs<=0) throw new Error("Invalid CoinSpot trade aggregation inputs.");
-  const buckets=new Map();
-  for(const trade of trades){
+  // OHLC open/close are chronological, not provider-array order. The history
+  // normalizer currently sorts each completed batch, but keep this exported
+  // aggregation boundary correct if a future caller combines windows or
+  // supplies an unsorted normalized batch.
+  const orderedTrades=trades.map(trade=>{
     const timestamp=trade?.timestamp,price=finite(trade?.price),amount=finite(trade?.amount),total=finite(trade?.totalAud);
     if(!Number.isSafeInteger(timestamp)||timestamp<0||price===null||price<=0||amount===null||amount<=0||total===null||total<=0) throw new Error("Invalid normalized CoinSpot trade.");
+    return {timestamp,price,amount,totalAud:total};
+  }).sort((a,b)=>a.timestamp-b.timestamp);
+  const buckets=new Map();
+  for(const trade of orderedTrades){
+    const {timestamp,price,amount,totalAud}=trade;
     const bucket=Math.floor(timestamp/intervalMs)*intervalMs;
     let bar=buckets.get(bucket);
     if(!bar){bar={timestamp:new Date(bucket).toISOString(),open:price,high:price,low:price,close:price,volume:0,quoteVolumeAud:0,tradeCount:0};buckets.set(bucket,bar);}
     bar.high=Math.max(bar.high,price);bar.low=Math.min(bar.low,price);bar.close=price;
-    bar.volume+=amount;bar.quoteVolumeAud+=total;bar.tradeCount++;
+    bar.volume+=amount;bar.quoteVolumeAud+=totalAud;bar.tradeCount++;
   }
   return [...buckets.values()].sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).map(bar=>({
     ...bar,volume:Number(bar.volume.toFixed(12)),quoteVolumeAud:Number(bar.quoteVolumeAud.toFixed(8))

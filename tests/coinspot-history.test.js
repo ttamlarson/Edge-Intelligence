@@ -295,3 +295,21 @@ test("selects epoch-millisecond partition diagnostics and detects legacy or mism
  assert.equal(coinSpotEpochMsPartitionSummaryMatches({ variants: [] }), false);
 });
 
+
+
+test("derives OHLC open and close from trade timestamps rather than input order", () => {
+ const start=Date.parse("2026-11-24T00:00:00.000Z");
+ const unsorted=[
+  {timestamp:start+3000,price:103,amount:1,totalAud:103},
+  {timestamp:start+1000,price:100,amount:1,totalAud:100},
+  {timestamp:start+2000,price:105,amount:1,totalAud:105}
+ ];
+ const [bar]=aggregateCoinSpotTrades(unsorted,4*60*60*1000);
+ assert.equal(bar.open,100);
+ assert.equal(bar.high,105);
+ assert.equal(bar.low,100);
+ assert.equal(bar.close,103);
+ assert.equal(bar.volume,3);
+ assert.equal(bar.quoteVolumeAud,308);
+ assert.equal(bar.tradeCount,3);
+});

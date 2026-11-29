@@ -759,3 +759,10 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] KV account/status/history timestamps converged at `2026-11-29T22:10:37.237Z`; `CONSISTENT_IN_MEMORY_SNAPSHOT`, no last error. Production performance reports `VALIDATED_RETAINED_CLOSES`, A$100 equity, A$0 P&L/fees, and `INSUFFICIENT_SAMPLE`.
 - [x] Both markets remain `NO_TRADE`: BTC fails daily trend, four-hour trend, positive long-term slope and entry trigger; ETH fails those same gates plus liquidity (56.11 bps spread > 50 bps). AI review remains `NOT_REQUIRED`; no thresholds were relaxed.
 - [x] Paper-only true, live trading false, read-only CoinSpot credentials unchanged. No real orders, cancellations, withdrawals or transfers submitted.
+
+
+## 2026-11-30 — Chronological CoinSpot OHLCV aggregation
+
+- [x] Harden `aggregateCoinSpotTrades` to validate and sort normalized trades by their timestamp before assigning candle open and close. This preserves fill multiplicity while making OHLC independent of provider-array or caller ordering.
+- [x] Add a regression test with deliberately unsorted fills; assert chronological open/close, high/low, base volume, AUD quote volume and trade count.
+- [ ] Await PR CI, merge and production deployment verification. No strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, CoinSpot permissions, paper ledger or live-trading safety flags changed.
