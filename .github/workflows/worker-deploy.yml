@@ -21,6 +21,7 @@ on:
       - "coinspot.js"
       - "coinspot-history.js"
       - "coinspot-mtf-paper.js"
+      - "coinspot-mtf-performance.js"
       - "edge-mtf-breakout-strategy.js"
       - "coinspot-paper.js"
       - "crypto-auto-paper.js"
