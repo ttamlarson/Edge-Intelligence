@@ -86,7 +86,7 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
           entryAt: position.openedAt, exitAt: bar.timestamp,
           entry: round(position.entry), exit: round(exit),
           stopPrice: round(position.stop), targetPrice: round(position.target),
-          pnlQuote: round(pnl), reason
+          pnlQuote: round(pnl), outcome: pnl > 0 ? "WIN" : pnl < 0 ? "LOSS" : "FLAT", reason
         });
         if (pnl < 0) dailyLoss += -pnl;
         position = null;
@@ -125,7 +125,7 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     const equity = cash + liquidationMark;
     peak = Math.max(peak, equity); maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
   }
-  const winners = trades.filter(t => t.pnlQuote > 0), losers = trades.filter(t => t.pnlQuote < 0);
+  const winners = trades.filter(t => t.outcome === "WIN"), losers = trades.filter(t => t.outcome === "LOSS");
   const finalMark = position
     ? position.quantity * candles[end - 1].close *
       (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
