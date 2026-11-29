@@ -42,6 +42,12 @@ test("ASX walk-forward uses chronological prior history and next-session open en
   assert.equal(closeParts.find(part => part.type === "hour").value, "17");
   assert.equal(closeParts.find(part => part.type === "minute").value, "00");
   assert.ok(result.folds.every(fold => fold.maxAdverseDrawdownPct >= fold.maxDrawdownPct - 0.0001));
+  assert.equal(
+    result.summary.maxFoldMaxAdverseDrawdownPct,
+    Math.round(Math.max(...result.folds.map(fold => fold.maxAdverseDrawdownPct)) * 10000) / 10000
+  );
+  assert.equal(result.summary.positiveReturnFolds, result.folds.filter(fold => fold.returnPct > 0).length);
+  assert.equal(result.summary.minimumPositiveReturnFolds, 2);
   assert.match(result.disclaimer, /not a trained predictive model/i);
 });
 
