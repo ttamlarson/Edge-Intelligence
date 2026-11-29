@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CoinSpotExecutionCoordinator } from "../coinspot-execution-coordinator.js";
 import worker from "../index.js";
+import { readFile } from "node:fs/promises";
 
 function makeCoordinator() {
   const data = new Map();
@@ -101,16 +102,16 @@ test("paper sync lease remains exclusive beyond the provider retry envelope and 
   }
 });
 
-test("coordinator exposes no nonce or order-intent idempotency endpoints", async () => {
+test("coordinator exposes no nonce, order, withdrawal or transfer endpoints", async () => {
   const { call, data } = makeCoordinator();
-  for (const path of ["/nonce", "/idempotency/reserve", "/idempotency/complete"]) {
+  for (const path of ["/nonce", "/idempotency/reserve", "/idempotency/complete", "/my/buy", "/my/sell", "/my/withdraw", "/my/transfer", "/withdraw", "/transfer", "/orders/market/buy", "/orders/market/sell"]) {
     const response = await call(path, { key: "paper-only-test", intent: { side: "BUY", coin: "BTC", amount: 1, rate: 100000 } });
     assert.equal(response.status, 404);
   }
   assert.equal(data.size, 0, "unsupported execution paths must not mutate coordinator storage");
 });
 
-test("public Worker does not expose nonce or order-intent coordinator routes", async () => {
+test("public Worker does not expose nonce, order, withdrawal or transfer routes", async () => {
   let coordinatorCalls = 0;
   const env = {
     FRONTEND_ORIGINS: "",
@@ -125,7 +126,13 @@ test("public Worker does not expose nonce or order-intent coordinator routes", a
   for (const path of [
     "/api/crypto/coinspot/execution/nonce",
     "/api/crypto/coinspot/execution/idempotency/reserve",
-    "/api/crypto/coinspot/execution/idempotency/complete"
+    "/api/crypto/coinspot/execution/idempotency/complete",
+    "/api/crypto/coinspot/live/order",
+    "/api/crypto/coinspot/live/orders",
+    "/api/crypto/coinspot/order",
+    "/api/crypto/coinspot/orders",
+    "/api/crypto/coinspot/withdraw",
+    "/api/crypto/coinspot/transfer"
   ]) {
     const response = await worker.fetch(new Request("https://edge.test" + path, {
       method: "POST",
@@ -135,4 +142,13 @@ test("public Worker does not expose nonce or order-intent coordinator routes", a
     assert.equal(response.status, 404);
   }
   assert.equal(coordinatorCalls, 0, "the public Worker must not proxy order-intent coordination");
+});
+
+
+test("production Worker entrypoint stays isolated from dormant live CoinSpot helpers", async () => {
+  const workerSource = await readFile(new URL("../index.js", import.meta.url), "utf8");
+  const wranglerSource = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wranglerSource, /^main\s*=\s*"index\.js"\s*$/m);
+  assert.doesNotMatch(workerSource, /(?:coinspot-live|live-execution-guard)\.js/);
+  assert.match(workerSource, /const COINSPOT_READONLY_PATHS = new Set\(\["\/status", "\/orders\/market\/completed", "\/my\/balances", "\/my\/orders\/market\/open"\]\)/);
 });
