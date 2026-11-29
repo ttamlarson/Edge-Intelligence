@@ -51,7 +51,7 @@ function openPosition({quantity = 1, entryPrice = 100} = {}) {
 
 test("includes unrealized P&L in net P&L but not in closed-trade win statistics", () => {
   const account = { ...base, equityAud:99.5, realizedPnlAud:0, unrealizedPnlAud:-.5,
-    openPosition:{ coin:"BTC" }, closedTrades:[] };
+    openPosition:openPosition(), closedTrades:[] };
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.netPnlAud, -.5); assert.equal(p.returnPct, -.5);
   assert.equal(p.closedTrades, 0); assert.equal(p.openPosition, true);
