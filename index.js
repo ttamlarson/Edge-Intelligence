@@ -4,7 +4,7 @@ import { fetchDataCedarBars, normalizeDataCedarSymbols } from "./datacedar.js";
 import { readAsxAutopilot, runAsxAutopilot } from "./asx-autopilot.js";
 import { reviewCryptoWalkForward } from "./crypto-ai-advisor.js";
 import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps } from "./coinspot.js";
-import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_INTERVALS, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches } from "./coinspot-history.js";
+import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_INTERVALS, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches, sortCoinSpotTradesPreservingMultiplicity } from "./coinspot-history.js";
 import { evaluateEdgeBreakoutSignal, latestContiguousCandleRun } from "./edge-mtf-breakout-strategy.js";
 import { evaluateEarlyReversalShadow } from "./early-reversal-shadow.js";
 import { walkForwardEarlyReversalShadow } from "./early-reversal-walk-forward.js";
@@ -872,12 +872,10 @@ async function fetchCoinSpotHistoryProgress(env, coin, progress, maxRequests = C
     if (progress.saturatedWindows > 0 && progress.trades.length === 0) {
       throw new HttpError(502, "COINSPOT_HISTORY_PARTITION_EMPTY: " + coin + "/AUD returned saturated history but its validated smaller epoch windows returned no accepted trades.");
     }
-    const unique = new Map();
-    for (const trade of progress.trades) {
-      const key = [trade.timestamp, trade.price, trade.amount, trade.totalAud].join("|");
-      if (!unique.has(key)) unique.set(key, trade);
-    }
-    progress.trades = [...unique.values()].sort((a, b) => a.timestamp - b.timestamp);
+    // Each accepted row has already passed its disjoint UTC window check.
+    // The normalizer reconciles mirrored buy/sell rows; do not deduplicate again
+    // here because distinct fills can have identical timestamps and values.
+    progress.trades = sortCoinSpotTradesPreservingMultiplicity(progress.trades);
     progress.tradeCount = progress.trades.length;
     progress.complete = true;
   }

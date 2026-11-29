@@ -125,6 +125,30 @@ export function aggregateCoinSpotTrades(trades, intervalMs) {
   }));
 }
 
+/**
+ * Sort a completed history batch without collapsing equal trade signatures.
+ * CoinSpot's buy/sell arrays can contain mirrored rows; the normalizer already
+ * reconciles those as multisets. Equal normalized rows that remain after that
+ * reconciliation represent distinct indistinguishable fills and must retain
+ * their multiplicity through the history-window finalization step.
+ */
+export function sortCoinSpotTradesPreservingMultiplicity(trades) {
+  if (!Array.isArray(trades)) throw new Error("Invalid normalized CoinSpot trade collection.");
+  return trades.map(trade => {
+    const timestamp = trade?.timestamp;
+    const price = trade?.price;
+    const amount = trade?.amount;
+    const totalAud = trade?.totalAud;
+    if (!Number.isSafeInteger(timestamp) || timestamp < 0 ||
+        typeof price !== "number" || !Number.isFinite(price) || price <= 0 ||
+        typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 ||
+        typeof totalAud !== "number" || !Number.isFinite(totalAud) || totalAud <= 0) {
+      throw new Error("Invalid normalized CoinSpot trade.");
+    }
+    return { timestamp, price, amount, totalAud };
+  }).sort((a, b) => a.timestamp - b.timestamp);
+}
+
 function validCoinSpotCandleForMerge(candle) {
   if (!candle || typeof candle.timestamp !== "string" ||
       !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,3})?(Z|[+][0-9]{2}:[0-9]{2}|-[0-9]{2}:[0-9]{2})$/.test(candle.timestamp)) return false;
