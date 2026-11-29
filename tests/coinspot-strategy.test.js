@@ -116,3 +116,23 @@ test("crypto strategy exits stop-first at the worse open after a gap", () => {
  assert.equal(closed.reason,"STOP_GAP_WORSE_OPEN");
  assert.equal(closed.exit,gapOpen);
 });
+
+test("requires explicit timezone-bearing ISO timestamps and validates calendar fields", () => {
+ const invalidTimestamps = [
+  "2025-01-01T00:00:00",
+  "2025-01-01 00:00:00",
+  "01/01/2025 00:00:00",
+  "2025-02-30T00:00:00Z",
+  "2025-01-01T25:00:00Z",
+  "2025-01-01T00:00:00+24:00",
+  1735689600000
+ ];
+ for (const timestamp of invalidTimestamps) {
+  const bad = candles.map(item => ({ ...item }));
+  bad[0].timestamp = timestamp;
+  assert.throws(() => validateCoinSpotCandles(bad), /invalid or unordered OHLCV/i);
+ }
+ const offset = candles.map(item => ({ ...item }));
+ offset[0].timestamp = "2025-01-01T08:00:00+08:00";
+ assert.equal(validateCoinSpotCandles(offset)[0].timestamp, "2025-01-01T00:00:00.000Z");
+});
