@@ -582,7 +582,15 @@ Updated after local implementation and automated verification on `edge-productio
 
 - [x] Extend Durable Object negative-route tests to reject order placement, withdrawal and transfer paths without mutating coordinator storage.
 - [x] Extend public Worker route tests to reject CoinSpot live-order, order, withdrawal and transfer paths without invoking the Durable Object.
-- [x] Add a deployment-boundary regression test that keeps Wrangler's production entrypoint on \`index.js\`, excludes the dormant \`coinspot-live.js\` and \`live-execution-guard.js\` helpers from the Worker import graph, and pins the CoinSpot private API allowlist to read-only endpoints.
-- [x] GitHub EDGE CI run #1728: 470 tests passed, zero failures; JavaScript syntax checks, ASX research checks, Pages build and artifact upload passed.
+- [x] Extend the deployment-boundary regression test to recursively traverse local static imports, re-exports and literal dynamic imports from Wrangler's production entrypoint; require the MTF paper/history modules and reject any reachable dormant live CoinSpot helper. Keep the private API allowlist pinned to read-only endpoints.
+- [x] GitHub EDGE CI run #1730: 470 tests passed, zero failures; JavaScript syntax checks, ASX research checks, Pages build and artifact upload passed.
 - Test-only hardening. No production source, secrets, bindings, CoinSpot permissions, paper ledger, strategy thresholds, fees, slippage, sizing, stops, loss limits or live-trading safety flags changed. No real orders, withdrawals or transfers were submitted.
 - No Worker or Pages deployment was required because the production application bundle was unchanged; the existing production Worker remains on its verified paper-only entrypoint.
+
+
+## 2026-11-29 — Transitive paper-only Worker import boundary
+
+- [x] Replace the direct-entrypoint-only assertion with a bounded recursive scan of the production Worker’s local static imports, re-exports and literal dynamic imports.
+- [x] Require the reachable graph to include the CoinSpot MTF paper engine and validated history module, while rejecting `coinspot-live.js` and `live-execution-guard.js` anywhere in that graph.
+- [ ] Verify the PR-head GitHub CI run and Pages preview; no Worker redeployment is required because this change modifies tests and task documentation only.
+- Test-only safety hardening. No production source, credentials, bindings, CoinSpot permissions, paper ledger, strategy thresholds, fees, slippage, sizing, stops, loss limits or live-trading safety flags changed. No real orders, withdrawals or transfers are submitted.
