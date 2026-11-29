@@ -505,6 +505,7 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Reject coerced OHLC values in walk-forward input. Only finite JSON numbers are accepted; numeric strings, booleans and arrays cannot silently become market prices.
 - [x] Correct close-to-close drawdown accounting so a candle close after an intraday stop/target fill cannot create a fictitious equity peak.
 - [x] Add conservative high-to-low adverse drawdown using OHLC ranges, modeled exit costs and stop-first/gap-aware simulated fills; use adverse drawdown in the research-screen assessment.
+- [x] Make the research screen use the worst fold's adverse drawdown (not only the mean) and require positive returns in at least two-thirds of folds before a strategy can advance.
 - [x] Require a valid buy-and-hold benchmark in every fold before publishing a mean benchmark return or allowing the strategy comparison screen to advance. Partial benchmark coverage is explicitly reported and forces a NOT_PROVEN assessment once the minimum trade count is met.
 - [x] Display benchmark coverage, close-mark drawdown and adverse drawdown in the ASX research UI.
 - Regression tests added for Sydney 17:00 close timing in standard/daylight time, malformed numeric OHLC, incomplete benchmark coverage, post-exit close accounting and adverse drawdown ordering.
