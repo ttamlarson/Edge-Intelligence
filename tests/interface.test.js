@@ -82,3 +82,17 @@ test("ASX walk-forward UI exposes complete benchmark coverage and adverse drawdo
   assert.match(handler, /maxAdverseDrawdownPct/);
   assert.match(handler, /report\.methodology/);
 });
+
+
+
+test("crypto walk-forward UI exposes capital, benchmark coverage and worst-fold risk", async () => {
+  const app = await readFile(resolve(root, "app.js"), "utf8");
+  const start = app.indexOf("const wf=imported.walkForward||{},wfSummary=wf.summary||{},benchmarkCoverage=wfSummary.benchmarkCoverage||{};");
+  const end = app.indexOf("const skipLabels", start);
+  assert.ok(start >= 0 && end > start, "crypto walk-forward report must exist");
+  const report = app.slice(start, end);
+  assert.match(report, /benchmarkCoverageLabel/);
+  assert.match(report, /maxFoldMaxDrawdownPct/);
+  assert.match(report, /minimumPositiveReturnFolds/);
+  assert.match(report, /startingCapitalQuote/);
+});
