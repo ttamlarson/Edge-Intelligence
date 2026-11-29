@@ -74,7 +74,9 @@ function hasValidOpenPositionCostEvidence(position) {
 export function calculateMtfPaperPerformance(account, now = new Date()) {
   const clock = now instanceof Date ? now.getTime() : Date.parse(now);
   if (!Number.isFinite(clock)) throw new Error("Invalid performance calculation time.");
-  const trades = Array.isArray(account?.closedTrades) ? account.closedTrades : [];
+  const closedTradeCollectionValid = Array.isArray(account?.closedTrades);
+  const invalidClosedTradeCollection = !closedTradeCollectionValid;
+  const trades = closedTradeCollectionValid ? account.closedTrades : [];
   const openPosition = account?.openPosition ?? null;
   const invalidOpenPositionCostEvidence = Boolean(openPosition) &&
     !hasValidOpenPositionCostEvidence(openPosition);
@@ -111,9 +113,9 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   // statistics. Keep the valid record count for diagnostics, but withhold
   // win/loss aggregates and per-model outcomes when any retained close is
   // malformed or dated after the requested as-of clock.
-  const closedTradeStatisticsAvailable = !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
-  const incompleteAsOfLedger = hasInvalidCloseEvidence || hasFutureCloseEvidence ||
-    invalidOpenPositionCostEvidence;
+  const closedTradeStatisticsAvailable = !invalidClosedTradeCollection && !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
+  const incompleteAsOfLedger = invalidClosedTradeCollection || hasInvalidCloseEvidence ||
+    hasFutureCloseEvidence || invalidOpenPositionCostEvidence;
   // A future-dated close can already be included in cumulative realized P&L
   // and the account equity snapshot. Invalid closes have the same problem:
   // neither headline value can be safely reconciled. Withhold all headline
@@ -127,8 +129,8 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
   // A capped or as-of-inconsistent retained ledger cannot prove a complete rolling window.
-  const rollingWindowsComplete = !tradeHistoryAtLimit && !hasInvalidCloseEvidence &&
-    !hasFutureCloseEvidence && !invalidOpenPositionCostEvidence;
+  const rollingWindowsComplete = !tradeHistoryAtLimit && !invalidClosedTradeCollection &&
+    !hasInvalidCloseEvidence && !hasFutureCloseEvidence && !invalidOpenPositionCostEvidence;
   const periodPnl = duration => rollingWindowsComplete ? round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
@@ -167,13 +169,14 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     };
   }).filter(Boolean);
   const paperTradeFeedback = {
-    status: invalidClosedTradeCount > 0 || invalidOpenPositionCostEvidence ? "INCOMPLETE_LEDGER_DATA" :
+    status: invalidClosedTradeCollection || invalidClosedTradeCount > 0 || invalidOpenPositionCostEvidence ? "INCOMPLETE_LEDGER_DATA" :
       futureClosedTradeCount > 0 ? "INCOMPLETE_AS_OF_SAMPLE" :
         rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
     sampleCount: rankedTrades.length,
     sampleBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
-    sampleComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 &&
-      futureClosedTradeCount === 0 && !invalidOpenPositionCostEvidence,
+    sampleComplete: !tradeHistoryAtLimit && !invalidClosedTradeCollection &&
+      invalidClosedTradeCount === 0 && futureClosedTradeCount === 0 && !invalidOpenPositionCostEvidence,
+    invalidClosedTradeCollection,
     invalidClosedTradeCount,
     futureClosedTradeCount,
     byEntryModel: closedTradeStatisticsAvailable ? byEntryModel : [],
@@ -193,17 +196,20 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     closedTradeStatisticsAvailable,
     invalidClosedTradeCount,
     futureClosedTradeCount,
-    performanceDataIntegrityStatus: invalidClosedTradeCount > 0
-      ? "INVALID_RETAINED_CLOSES_EXCLUDED"
+    performanceDataIntegrityStatus: invalidClosedTradeCollection ? "INVALID_CLOSED_TRADE_COLLECTION"
+      : invalidClosedTradeCount > 0 ? "INVALID_RETAINED_CLOSES_EXCLUDED"
       : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED"
         : invalidOpenPositionCostEvidence ? "INVALID_OPEN_POSITION_COSTS" : "VALIDATED_RETAINED_CLOSES",
-    asOfSnapshotStatus: invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
+    asOfSnapshotStatus: invalidClosedTradeCollection ? "INCOMPLETE_CLOSED_TRADE_COLLECTION"
+      : invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
       futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES"
         : invalidOpenPositionCostEvidence ? "INCOMPLETE_OPEN_POSITION_COSTS" : "CURRENT",
     invalidOpenPositionCostEvidence,
+    invalidClosedTradeCollection,
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
-    tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
+    tradeStatisticsComplete: !tradeHistoryAtLimit && !invalidClosedTradeCollection &&
+      invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
     rollingWindowsComplete,
     winningTrades: closedTradeStatisticsAvailable ? wins.length : null,
     losingTrades: closedTradeStatisticsAvailable ? losses.length : null,
