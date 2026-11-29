@@ -7,6 +7,8 @@ const positiveFinite = value => typeof value === "number" && Number.isFinite(val
 const withinPriceTolerance = (actual, expected) =>
   Number.isFinite(actual) && Number.isFinite(expected) &&
   Math.abs(actual - expected) <= Math.max(1e-8, Math.abs(expected) * 1e-10);
+const withinMoneyTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) && Math.abs(actual - expected) <= 1e-8;
 
 // Validate recorded fees and net P&L against the same fixed execution-cost
 // model used by paper execution, even when this calculator receives a raw snapshot.
@@ -18,8 +20,8 @@ function hasValidClosedTradeCostEvidence(trade) {
 
   const expectedEntryFee = round(quantity * entryPrice * MTF_PAPER_CONFIG.feeRate);
   const expectedExitFee = round(quantity * exitPrice * MTF_PAPER_CONFIG.feeRate);
-  if (Math.abs(trade.entryFeeAud - expectedEntryFee) > 0.01 ||
-      Math.abs(trade.exitFeeAud - expectedExitFee) > 0.01) return false;
+  if (!withinMoneyTolerance(trade.entryFeeAud, expectedEntryFee) ||
+      !withinMoneyTolerance(trade.exitFeeAud, expectedExitFee)) return false;
 
   const expectedNetPnl = round(
     quantity * exitPrice - trade.exitFeeAud -
