@@ -497,3 +497,16 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Added regression tests proving the retired Worker and Durable Object paths return 404, do not call the coordinator, and do not mutate coordinator storage. Existing global sync-lease serialization, ownership and expiry tests remain.
 - [ ] Verify GitHub CI, Cloudflare Worker/Pages deployments, scheduled MTF runtime, CoinSpot history and KV/ledger consistency after merge.
 - No CoinSpot orders, withdrawals or transfers were submitted; no live-trading safety flags or read-only credentials were changed.
+
+
+## 2026-11-29 — ASX walk-forward temporal and risk-evidence hardening
+
+- [x] Timestamp each historical signal as available only after 17:00 Australia/Sydney on its session date, using timezone-aware conversion across daylight-saving changes; require that the next-bar timestamp follows that close and record the signal-availability timestamp with each simulated trade.
+- [x] Reject coerced OHLC values in walk-forward input. Only finite JSON numbers are accepted; numeric strings, booleans and arrays cannot silently become market prices.
+- [x] Correct close-to-close drawdown accounting so a candle close after an intraday stop/target fill cannot create a fictitious equity peak.
+- [x] Add conservative high-to-low adverse drawdown using OHLC ranges, modeled exit costs and stop-first/gap-aware simulated fills; use adverse drawdown in the research-screen assessment.
+- [x] Require a valid buy-and-hold benchmark in every fold before publishing a mean benchmark return or allowing the strategy comparison screen to advance. Partial benchmark coverage is explicitly reported and forces a NOT_PROVEN assessment once the minimum trade count is met.
+- [x] Display benchmark coverage, close-mark drawdown and adverse drawdown in the ASX research UI.
+- Regression tests added for Sydney 17:00 close timing in standard/daylight time, malformed numeric OHLC, incomplete benchmark coverage, post-exit close accounting and adverse drawdown ordering.
+- Validation boundary: source changes are isolated on `edge-asx-walkforward-integrity-20261129`; CI, syntax checks and Pages build must pass before merge or deployment. No source/licensing verification or profitability claim is implied.
+- All changes are historical research and simulated paper-only behavior. Existing localStorage keys, portfolio ledgers and Worker KV records are not reset or migrated.
