@@ -67,13 +67,13 @@ test("timestamp OHLCV CSV requires explicit timezone-bearing ISO instants", () =
   ]) {
     const bad = [...rows];
     bad[1] = `${timestamp},10,11,9,10,2`;
-    assert.throws(() => parseBinanceKlineCsv(bad.join("\\n"), {
+    assert.throws(() => parseBinanceKlineCsv(bad.join("\n"), {
       symbol: "BTCUSDT", quoteAsset: "USDT", now: start + 302 * 3600000
     }), /invalid numeric candle data/i);
   }
   const offset = [...rows];
   offset[1] = "2026-01-01T08:00:00+08:00,10,11,9,10,2";
-  const result = parseBinanceKlineCsv(offset.join("\\n"), {
+  const result = parseBinanceKlineCsv(offset.join("\n"), {
     symbol: "BTCUSDT", quoteAsset: "USDT", now: start + 302 * 3600000
   });
   assert.equal(result.candles[0].timestamp, "2026-01-01T00:00:00.000Z");
