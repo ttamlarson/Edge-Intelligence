@@ -95,7 +95,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const periodPnl = duration => rollingWindowsComplete ? round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
-  }, 0));
+  }, 0)) : null;
   const fees = hasInvalidCloseEvidence ? null :
     validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0);
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
