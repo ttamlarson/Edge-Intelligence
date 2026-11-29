@@ -326,3 +326,9 @@
 - [x] Confirm dashboard headline equity, cash, realized P&L and daily loss are withheld when retained close evidence makes the account snapshot incomplete.
 - [x] Confirm future-dated closes are excluded from an as-of calculation without being misclassified as malformed fee evidence.
 - [ ] Production browser-session smoke test remains separate; do not corrupt or mutate the production ledger to exercise malformed-record handling.
+
+## CoinSpot MTF provider-probe freshness and coverage
+- [ ] A canonical, non-future `lastProviderProbeAt` with exactly one BTC and one ETH probe and two 12-hour partitions per market is reused inside the 24-hour refresh interval.
+- [ ] A future-dated or non-canonical probe clock, missing/duplicate BTC or ETH coverage, an explicitly mismatched AUD pair, or an incomplete partition/format array forces an early provider refresh.
+- [ ] A complete recent probe does not repeat the provider-health requests on every five-minute scan; ordinary history requests and quote/position management continue within the existing subrequest budget.
+- [ ] Provider-probe refreshes do not modify the A$100 paper ledger, strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, `paperOnly: true`, or `liveTradingEnabled: false`.
