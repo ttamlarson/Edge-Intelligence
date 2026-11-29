@@ -275,14 +275,17 @@ async function loadCoinSpotMtfPaper(runNow=false){
  try{
   const a=await api("/api/crypto/coinspot/mtf-paper",runNow?{method:"POST",body:JSON.stringify({})}:{});
   const fmt=v=>money(Number(v)||0,"AUD");
-  $("mtfPaperEquity").textContent=fmt(a.equityAud);$("mtfPaperCash").textContent=fmt(a.cashAud);
-  $("mtfPaperRealized").textContent=fmt(a.realizedPnlAud);$("mtfPaperDailyLoss").textContent=fmt(a.dailyLossAud);
   const perf=a.performance||{};
-  $("mtfPaperNetPnl").textContent=fmt(perf.netPnlAud);
+  const snapshotUsable=!perf.asOfSnapshotStatus||perf.asOfSnapshotStatus==="CURRENT";
+  $("mtfPaperEquity").textContent=snapshotUsable?fmt(a.equityAud):"—";
+  $("mtfPaperCash").textContent=snapshotUsable?fmt(a.cashAud):"—";
+  $("mtfPaperRealized").textContent=snapshotUsable?fmt(a.realizedPnlAud):"—";
+  $("mtfPaperDailyLoss").textContent=snapshotUsable?fmt(a.dailyLossAud):"—";
+  $("mtfPaperNetPnl").textContent=perf.netPnlAud==null?"—":fmt(perf.netPnlAud);
   $("mtfPaperReturn").textContent=Number.isFinite(perf.returnPct)?Number(perf.returnPct).toFixed(2)+"%":"—";
   $("mtfPaperWinRate").textContent=Number.isFinite(perf.winRatePct)?Number(perf.winRatePct).toFixed(1)+"%":"—";
   $("mtfPaperClosedTrades").textContent=String(perf.closedTrades??0);
-  $("mtfPaperFees").textContent=fmt(perf.feesPaidAud);
+  $("mtfPaperFees").textContent=perf.feesPaidAud==null?"—":fmt(perf.feesPaidAud);
   $("mtfPaperWeekPnl").textContent=fmt(perf.rolling7dPnlAud);
   const feedback=perf.paperTradeFeedback||{};
   const feedbackGroups=(feedback.byEntryModel||[]).map(group=>
@@ -303,9 +306,9 @@ async function loadCoinSpotMtfPaper(runNow=false){
     sampleCoverageNote+(feedbackGroups?" · "+feedbackGroups:"")
    :"";
   const integrityNote=invalidCloseCount>0
-   ?"Malformed retained close records were excluded from trade statistics, fee totals and rolling P&L; inspect the ledger before relying on performance."
+   ?"Malformed retained close records were excluded; headline equity, realized P&L, net P&L, return and total fees are withheld until the ledger is repaired."
    :futureCloseCount>0
-    ?"Future-dated close records were excluded from this as-of performance calculation."
+    ?"Future-dated close records were excluded; headline equity, net P&L and return are withheld because the account snapshot may include later activity."
     :perf.tradeHistoryAtLimit
      ?"Trade statistics, fees and rolling P&L use the latest 200 retained closes; rolling windows may be incomplete. Lifetime realised P&L uses cumulative ledger accounting."
      :"Performance uses all retained closed trades. No synthetic equity-curve points are generated.";
