@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches } from "../coinspot-history.js";
+import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches, sortCoinSpotTradesPreservingMultiplicity } from "../coinspot-history.js";
 
 test("normalizes authenticated CoinSpot AUD completed orders and rejects other quote markets",()=>{
  const payload={status:"ok",buyorders:[
@@ -43,7 +43,9 @@ test("preserves identical fill multiplicity while reconciling mirrored buy and s
   payload: { status: "ok", buyorders: [fill, fill], sellorders: [fill, fill] }
  });
  assert.equal(mirroredTwice.length, 2);
- const [bar] = aggregateCoinSpotTrades(mirroredTwice, 4 * 60 * 60 * 1000);
+ const finalizedBatch = sortCoinSpotTradesPreservingMultiplicity([...mirroredTwice].reverse());
+ assert.equal(finalizedBatch.length, 2);
+ const [bar] = aggregateCoinSpotTrades(finalizedBatch, 4 * 60 * 60 * 1000);
  assert.equal(bar.tradeCount, 2);
  assert.equal(bar.volume, 4);
  assert.equal(bar.quoteVolumeAud, 400);
@@ -59,6 +61,23 @@ test("preserves identical fill multiplicity while reconciling mirrored buy and s
   payload: { status: "ok", buyorders: [fill], sellorders: [fill] }
  });
  assert.equal(singleMirroredFill.length, 1);
+});
+
+test("history batch sorting preserves repeated identical fills instead of deduplicating signatures", () => {
+ const timestamp = Date.parse("2026-11-24T00:10:00.000Z");
+ const fill = { timestamp, price: 100, amount: 0.5, totalAud: 50 };
+ const later = { ...fill, timestamp: timestamp + 60_000, price: 101, totalAud: 50.5 };
+ const sorted = sortCoinSpotTradesPreservingMultiplicity([later, fill, fill]);
+ assert.equal(sorted.length, 3);
+ assert.deepEqual(sorted.map(trade => trade.timestamp), [timestamp, timestamp, timestamp + 60_000]);
+ const [bar] = aggregateCoinSpotTrades(sorted, 4 * 60 * 60 * 1000);
+ assert.equal(bar.tradeCount, 3);
+ assert.equal(bar.volume, 1.5);
+ assert.equal(bar.quoteVolumeAud, 150.5);
+ assert.throws(
+  () => sortCoinSpotTradesPreservingMultiplicity([{ ...fill, price: "100" }]),
+  /Invalid normalized CoinSpot trade/
+ );
 });
 
 test("requires explicit ISO-8601 timezone and rejects ambiguous or invalid CoinSpot timestamps", () => {
