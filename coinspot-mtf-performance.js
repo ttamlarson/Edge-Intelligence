@@ -74,19 +74,28 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const losses = pnl.filter(value => value < 0);
   const grossProfit = wins.reduce((sum, value) => sum + value, 0);
   const grossLoss = -losses.reduce((sum, value) => sum + value, 0);
-  // The ledger retains only its latest 200 closed trades; use its validated
-  // cumulative realized P&L for lifetime results instead of summing that sample.
-  const realized = typeof account?.realizedPnlAud === "number" && Number.isFinite(account.realizedPnlAud)
-    ? account.realizedPnlAud : pnl.reduce((sum, value) => sum + value, 0);
   const tradeHistoryAtLimit = trades.length >= 200;
-  const unrealized = finite(account?.unrealizedPnlAud);
-  const equity = finite(account?.equityAud);
+  const hasInvalidCloseEvidence = invalidClosedTradeCount > 0;
+  const hasFutureCloseEvidence = futureClosedTradeCount > 0;
+  const incompleteAsOfLedger = hasInvalidCloseEvidence || hasFutureCloseEvidence;
+  // A future-dated close can already be included in cumulative realized P&L
+  // and the account equity snapshot. Invalid closes have the same problem:
+  // neither headline value can be safely reconciled. Withhold all headline
+  // account performance until the retained ledger is internally consistent.
+  // The bounded-history cumulative baseline is used only for a clean current
+  // snapshot, never for an as-of view that contains future-dated closes.
+  const realized = incompleteAsOfLedger ? null :
+    typeof account?.realizedPnlAud === "number" && Number.isFinite(account.realizedPnlAud)
+      ? account.realizedPnlAud : pnl.reduce((sum, value) => sum + value, 0);
+  const unrealized = incompleteAsOfLedger ? null : finite(account?.unrealizedPnlAud);
+  const equity = incompleteAsOfLedger ? null : finite(account?.equityAud);
   const startingCapital = finite(account?.startingCapitalAud);
   const periodPnl = duration => round(validTrades.reduce((sum, trade) => {
     const closedAt = Date.parse(trade.closedAt);
     return sum + (closedAt > clock - duration && closedAt <= clock ? trade.pnlAud : 0);
   }, 0));
-  const fees = validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0);
+  const fees = hasInvalidCloseEvidence ? null :
+    validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0);
   const average = values => values.length ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
   const rankedTrades = validTrades.filter(trade =>
     Number.isInteger(trade.candidateRank) &&
@@ -114,7 +123,8 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   }).filter(Boolean);
   const paperTradeFeedback = {
     status: invalidClosedTradeCount > 0 ? "INCOMPLETE_LEDGER_DATA" :
-      rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
+      futureClosedTradeCount > 0 ? "INCOMPLETE_AS_OF_SAMPLE" :
+        rankedTrades.length >= 30 ? "DESCRIPTIVE_ONLY" : "INSUFFICIENT_SAMPLE",
     sampleCount: rankedTrades.length,
     sampleBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
     sampleComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
@@ -127,17 +137,20 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     paperTradeFeedback,
     currency: "AUD",
     startingCapitalAud: round(startingCapital),
-    equityAud: round(equity),
-    realizedPnlAud: round(realized),
-    unrealizedPnlAud: round(unrealized),
-    netPnlAud: round(realized + unrealized),
-    returnPct: startingCapital > 0 ? round((equity / startingCapital - 1) * 100) : null,
+    equityAud: equity === null ? null : round(equity),
+    realizedPnlAud: realized === null ? null : round(realized),
+    unrealizedPnlAud: unrealized === null ? null : round(unrealized),
+    netPnlAud: realized === null || unrealized === null ? null : round(realized + unrealized),
+    returnPct: equity !== null && startingCapital > 0 ? round((equity / startingCapital - 1) * 100) : null,
     closedTrades: validTrades.length,
     retainedClosedTradeRecords: trades.length,
     invalidClosedTradeCount,
     futureClosedTradeCount,
     performanceDataIntegrityStatus: invalidClosedTradeCount > 0
-      ? "INVALID_RETAINED_CLOSES_EXCLUDED" : "VALIDATED_RETAINED_CLOSES",
+      ? "INVALID_RETAINED_CLOSES_EXCLUDED"
+      : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED" : "VALIDATED_RETAINED_CLOSES",
+    asOfSnapshotStatus: invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
+      futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES" : "CURRENT",
     tradeHistoryAtLimit,
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
     tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
@@ -150,12 +163,12 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     grossProfitAud: round(grossProfit),
     grossLossAud: round(grossLoss),
     profitFactor: grossLoss > 0 ? round(grossProfit / grossLoss) : null,
-    feesPaidAud: round(fees),
+    feesPaidAud: fees === null ? null : round(fees),
     rolling24hPnlAud: periodPnl(24 * 60 * 60 * 1000),
     rolling7dPnlAud: periodPnl(7 * 24 * 60 * 60 * 1000),
     rolling30dPnlAud: periodPnl(30 * 24 * 60 * 60 * 1000),
     openPosition: Boolean(account?.openPosition),
-    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL; TRADE_STATISTICS_AND_FEES_USE_VALIDATED_RETAINED_CLOSED_TRADES",
+    performanceBasis: "CUMULATIVE_LEDGER_REALIZED_PNL_PLUS_CURRENT_UNREALIZED_PNL_ONLY_WHEN_RETAINED_CLOSES_ARE_VALID_AND_NOT_FUTURE_DATED; TRADE_STATISTICS_AND_FEES_USE_VALIDATED_AS_OF_RETAINED_CLOSED_TRADES",
     equityCurve: null
   };
 }
