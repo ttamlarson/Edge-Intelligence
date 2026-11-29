@@ -72,7 +72,8 @@ test("uses cumulative ledger realized P&L when the retained trade history reache
   assert.equal(p.rolling24hPnlAud,null);
   assert.equal(p.rolling7dPnlAud,null);
   assert.equal(p.rolling30dPnlAud,null);
-  assert.equal(p.feesPaidAud,40);
+  assert.equal(p.feesPaidAud,null);
+  assert.equal(p.feesPaidComplete,false);
 });
 test("reports descriptive MTF paper-trade feedback by entry model and captured risk/cost metrics",()=>{
  const account={...base,closedTrades:[
