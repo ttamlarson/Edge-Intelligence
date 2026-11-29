@@ -53,3 +53,35 @@ test("rejects empty, invalid and over-four-market batches", () => {
   assert.throws(() => parseBinanceUsdtSymbols("BTCUSD"), /Invalid Binance/);
   assert.throws(() => parseBinanceUsdtSymbols("BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,BNBUSDT"), /no more than four/);
 });
+
+test("timestamp OHLCV CSV requires explicit timezone-bearing ISO instants", () => {
+  const start = Date.UTC(2026, 0, 1);
+  const rows = ["timestamp,open,high,low,close,volume", ...Array.from({ length: 301 }, (_, i) =>
+    `${new Date(start + i * 3600000).toISOString()},10,11,9,10,2`)];
+  for (const timestamp of [
+    "2026-01-01T00:00:00",
+    "2026-01-01 00:00:00",
+    "01/01/2026 00:00:00",
+    "2026-02-30T00:00:00Z",
+    "2026-01-01T00:00:00+24:00"
+  ]) {
+    const bad = [...rows];
+    bad[1] = `${timestamp},10,11,9,10,2`;
+    assert.throws(() => parseBinanceKlineCsv(bad.join("\\n"), {
+      symbol: "BTCUSDT", quoteAsset: "USDT", now: start + 302 * 3600000
+    }), /invalid numeric candle data/i);
+  }
+  const offset = [...rows];
+  offset[1] = "2026-01-01T08:00:00+08:00,10,11,9,10,2";
+  const result = parseBinanceKlineCsv(offset.join("\\n"), {
+    symbol: "BTCUSDT", quoteAsset: "USDT", now: start + 302 * 3600000
+  });
+  assert.equal(result.candles[0].timestamp, "2026-01-01T00:00:00.000Z");
+});
+
+test("rejects non-decimal numeric tokens in crypto CSV OHLCV fields", () => {
+  const malformed = sample().replace(",10,11,9,10,2,", ",0x10,11,9,10,2,");
+  assert.throws(() => parseBinanceKlineCsv(malformed, {
+    symbol: "BTCUSDT", quoteAsset: "USDT", now: Date.UTC(2026, 0, 20)
+  }), /invalid numeric candle data/i);
+});
