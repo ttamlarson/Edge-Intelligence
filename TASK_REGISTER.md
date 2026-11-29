@@ -622,3 +622,10 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Both markets remain `NO_TRADE`: BTC spread 9.45 bps; ETH spread 51.22 bps. Both fail daily trend, four-hour trend, positive long-term slope and entry trigger; ETH also fails liquidity. AI review remains not required and the shadow backtest remains deferred during scheduled scans.
 - [x] Production paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance integrity is `VALIDATED_RETAINED_CLOSES`.
 - Data-integrity hardening only. Existing fee/slippage model, 0.5% risk budget, 25% allocation ceiling, A$3 daily loss limit, ATR stops, strategy thresholds, read-only CoinSpot permissions and all live-trading safety flags remain unchanged. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
+
+## 2026-11-29 — Preserve indistinguishable CoinSpot fill multiplicity
+
+- [x] Reconcile identical completed-order signatures across CoinSpot's buy/sell arrays as multisets, counting the larger side multiplicity so a mirrored fill is counted once without collapsing multiple indistinguishable fills to one.
+- [x] Add regression coverage for repeated identical rows on both sides, uneven side counts, single mirrored fills and resulting OHLCV trade-count/volume aggregation.
+- This is historical-data integrity only. BTC/AUD and ETH/AUD allowlists, signal gates, AI review, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger and live-trading safety flags are unchanged.
+- No live CoinSpot orders, withdrawals or transfers are submitted.
