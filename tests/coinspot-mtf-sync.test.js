@@ -2,6 +2,67 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../index.js";
 
+test("CoinSpot provider probes refresh future clocks and incomplete BTC/ETH coverage", () => {
+  const now = "2026-11-29T15:00:00.000Z";
+  const clock = Date.parse(now);
+  const variants = ["epoch", "epoch-string", "epoch-ms"].map(format => ({ format }));
+  const probeMarket = coin => ({
+    coin,
+    readOnlyHistory: { partitionHistory: [{ variants }, { variants }] }
+  });
+  const valid = {
+    lastProviderProbeAt: now,
+    providerProbe: { markets: [probeMarket("BTC"), probeMarket("ETH")] }
+  };
+
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(valid, clock + 5 * 60 * 1000), false,
+    "complete canonical evidence remains reusable inside the 24-hour interval");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, lastProviderProbeAt: "2026-11-29T15:01:00.000Z"
+  }, clock), true, "a future-dated probe clock must be refreshed");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, lastProviderProbeAt: "2026-11-29T15:00:00+00:00"
+  }, clock), true, "a non-canonical probe clock must be refreshed");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [] }
+  }, clock), true, "an empty probe cannot claim BTC/ETH coverage");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [probeMarket("BTC")] }
+  }, clock), true, "a missing ETH probe must be refreshed");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [probeMarket("BTC"), probeMarket("BTC")] }
+  }, clock), true, "duplicate BTC results cannot substitute for BTC and ETH coverage");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), pair: "BTC/USDT" }, probeMarket("ETH")
+    ] }
+  }, clock), true, "an explicitly mismatched quote pair must be refreshed");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [{ variants }] } },
+      probeMarket("ETH")
+    ] }
+  }, clock), true, "each market must retain both validated sub-day partitions");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
+        { variants: [variants[0], variants[2]] }, { variants }
+      ] } },
+      probeMarket("ETH")
+    ] }
+  }, clock), true, "a missing timestamp variant must force a refresh");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired({
+    ...valid, providerProbe: { markets: [
+      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
+        { variants: [variants[0], variants[0], variants[2]] }, { variants }
+      ] } },
+      probeMarket("ETH")
+    ] }
+  }, clock), true, "duplicate timestamp variants must not satisfy coverage");
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(valid, clock - 24 * 60 * 60 * 1000), true,
+    "the normal 24-hour refresh interval remains enforced");
+});
+
 test("CoinSpot resumable history rejects completed or non-contiguous windows before fetching", async () => {
   const originalFetch = globalThis.fetch;
   let fetchCalls = 0;

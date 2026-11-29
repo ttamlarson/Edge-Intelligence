@@ -644,3 +644,11 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Both markets remain `NO_TRADE`: BTC spread 30.98 bps and ETH 48.04 bps, both within the spread ceiling, but both fail daily trend, four-hour trend, positive long-term slope and entry trigger. AI review remains `NOT_RUN` / `NOT_REQUIRED`; the three-fold shadow backtest remains deferred on scheduled scans.
 - [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open position, zero closed trades and A$0 fees. Performance remains `INSUFFICIENT_SAMPLE`.
 - Historical-data integrity only. BTC/AUD and ETH/AUD allowlists, strategy thresholds, AI gates, 0.1% fee-per-side and 15 bps slippage model, 0.5% risk budget, 25% allocation ceiling, A$3 daily loss limit, ATR stops, read-only CoinSpot credentials and all live-trading safety flags remain unchanged. Paper-only remains true; no real orders, cancellations, withdrawals or transfers were submitted.
+
+## 2026-11-29 — Revalidate CoinSpot provider-probe clocks and market coverage
+
+- [x] Found that a future-dated `lastProviderProbeAt` could make the 24-hour age calculation negative and suppress provider reconciliation, while an empty, incomplete or duplicate `providerProbe.markets` array could be treated as fresh.
+- [x] Require a canonical, non-future UTC probe clock and exactly one BTC and one ETH result; each market must retain two 12-hour partitions with all three timestamp-format variants and consistent selected summaries. Explicitly mismatched AUD pair metadata forces a refresh.
+- [x] Expose the pure freshness predicate to the regression suite and cover fresh valid evidence, future/non-canonical clocks, empty/missing/duplicate market coverage, mismatched pairs, incomplete partitions and the 24-hour boundary.
+- [x] GitHub EDGE CI run #1777 passed: 474 tests, zero failures; JavaScript syntax, ASX research, Pages build and deployment artifact checks passed. PR #152 opened from the remediation branch; its PR-triggered CI and production promotion remain pending.
+- No history, candles, signal thresholds, AI gates, fee/slippage assumptions, position sizing, stops, loss limits, paper ledger or live-trading safety flags were changed. All exchange permissions remain read-only; no real orders, cancellations, withdrawals or transfers are submitted.

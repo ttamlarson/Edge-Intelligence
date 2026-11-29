@@ -1002,17 +1002,41 @@ async function probeCoinSpotProviders(env, clock) {
 }
 
 function coinSpotMtfProviderProbeRequired(state, clock) {
-  const previousProbeAt = Date.parse(state?.lastProviderProbeAt || "");
-  const needsPartitionProbe = !Array.isArray(state?.providerProbe?.markets) ||
-    state.providerProbe.markets.some(market =>
-      !Array.isArray(market.readOnlyHistory?.partitionHistory) ||
-      market.readOnlyHistory.partitionHistory.length !== 2 ||
-      market.readOnlyHistory.partitionHistory.some(window =>
-        !Array.isArray(window.variants) || window.variants.length !== 3 ||
-        !coinSpotEpochMsPartitionSummaryMatches(window)
-      )
-    );
-  return !Number.isFinite(previousProbeAt) ||
+  const lastProbeAt = state?.lastProviderProbeAt;
+  const previousProbeAt = Date.parse(lastProbeAt || "");
+  const probeMarkets = state?.providerProbe?.markets;
+  // A fresh timestamp is not sufficient by itself: the cached probe must cover
+  // each supported AUD market exactly once. Missing/duplicate coverage must not
+  // suppress the next reconciliation for up to 24 hours.
+  const exactMarketCoverage = Array.isArray(probeMarkets) &&
+    probeMarkets.length === COINSPOT_MTF_COINS.length &&
+    COINSPOT_MTF_COINS.every(coin => {
+      const matches = probeMarkets.filter(market => market?.coin === coin);
+      return matches.length === 1 &&
+        (matches[0].pair === undefined || matches[0].pair === coin + "/AUD");
+    });
+  const needsPartitionProbe = !exactMarketCoverage ||
+    COINSPOT_MTF_COINS.some(coin => {
+      const market = probeMarkets.find(item => item?.coin === coin);
+      const partitions = market?.readOnlyHistory?.partitionHistory;
+      return !Array.isArray(partitions) ||
+        partitions.length !== 2 ||
+        partitions.some(window => {
+          const variants = window?.variants;
+          const expectedFormats = ["epoch", "epoch-string", "epoch-ms"];
+          const hasExactFormats = Array.isArray(variants) &&
+            variants.length === expectedFormats.length &&
+            expectedFormats.every(format =>
+              variants.filter(variant => variant?.format === format).length === 1
+            );
+          return !hasExactFormats || !coinSpotEpochMsPartitionSummaryMatches(window);
+        });
+    });
+  // Future-dated or non-canonical KV clocks are not evidence of a recent
+  // provider check. Re-probe rather than letting clock corruption defer it.
+  return !Number.isFinite(clock) ||
+    !isCanonicalCoinSpotIso(lastProbeAt) ||
+    previousProbeAt > clock ||
     clock - previousProbeAt >= 24 * 60 * 60 * 1000 ||
     needsPartitionProbe;
 }
@@ -2821,5 +2845,5 @@ export default {
   }
 };
 
-export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote };
+export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, coinSpotMtfProviderProbeRequired, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote };
 export { CoinSpotExecutionCoordinator } from "./coinspot-execution-coordinator.js";
