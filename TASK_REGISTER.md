@@ -583,7 +583,7 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Extend Durable Object negative-route tests to reject order placement, withdrawal and transfer paths without mutating coordinator storage.
 - [x] Extend public Worker route tests to reject CoinSpot live-order, order, withdrawal and transfer paths without invoking the Durable Object.
 - [x] Extend the deployment-boundary regression test to recursively traverse local static imports, re-exports and literal dynamic imports from Wrangler's production entrypoint; require the MTF paper/history modules and reject any reachable dormant live CoinSpot helper. Keep the private API allowlist pinned to read-only endpoints.
-- [x] GitHub EDGE CI run #1730: 470 tests passed, zero failures; JavaScript syntax checks, ASX research checks, Pages build and artifact upload passed.
+- [x] GitHub EDGE CI run #1730: 470 tests passed, zero failures; JavaScript syntax checks, ASX research checks, Pages build and artifact upload passed. (PR-head run verified from GitHub Actions.)
 - Test-only hardening. No production source, secrets, bindings, CoinSpot permissions, paper ledger, strategy thresholds, fees, slippage, sizing, stops, loss limits or live-trading safety flags changed. No real orders, withdrawals or transfers were submitted.
 - No Worker or Pages deployment was required because the production application bundle was unchanged; the existing production Worker remains on its verified paper-only entrypoint.
 
@@ -600,5 +600,9 @@ Updated after local implementation and automated verification on `edge-productio
 
 - [x] Remove the broad `tests/**` path from the production Worker deployment workflow; deterministic tests remain mandatory in GitHub CI, but changes confined to tests no longer redeploy an unchanged Worker bundle.
 - [x] Retain explicit production runtime, Wrangler configuration, package and deployment-workflow triggers; add a regression assertion that the MTF performance module remains included and `tests/**` remains excluded.
-- [ ] Verify the updated workflow on the PR head, then confirm the one-time production Worker deployment caused by this workflow-file change; subsequent test-only changes should not deploy the Worker.
+- [x] GitHub EDGE CI run #1743 passed: 470 tests, zero failures; syntax checks, ASX research checks, Pages build and deployment artifact upload all succeeded. The transitive paper-only import test and test-only deployment-filter regression both passed.
+- [x] Cloudflare Pages production deployment `31b9489c-be4b-4aee-9785-d958acd63c2e` succeeded for merge commit `24c693a10a310731ba988c1acc209b84a8c3eb50`.
+- [x] The workflow-file change caused one production Worker deployment: deployment `b5d87d42-a26e-4b24-bd82-9c37fcb4a0d9`, version `4ccb556d-65df-499a-b7f2-5cd838df67be`, 100% traffic. The five-minute cron remains `*/5 * * * *`.
+- [x] Verified a real scheduled MTF scan on the new Worker version at `2026-11-29T11:20:37.216Z`: `COLLECTING_LIVE_DAY`, 8 of 36 history requests, no last error; persisted history/status revisions match and `CONSISTENT_IN_MEMORY_SNAPSHOT` is reported.
+- [x] Verified no `COINSPOT_MTF_SCAN_ERROR` or `COINSPOT_MTF_SCAN_SKIPPED` telemetry in the post-merge 11:15–11:22 UTC window.
 - The only runtime-facing change is to CI deployment selection. Worker application code, credentials, bindings, CoinSpot permissions, history, signals, paper ledger, fees, slippage, sizing, stops, loss limits and live-trading safety flags remain unchanged.
