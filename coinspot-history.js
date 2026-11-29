@@ -17,7 +17,7 @@ const finite = value => {
 
 // Provider timestamps must be unambiguous ISO-8601 instants. Date.parse alone
 // accepts locale-like and timezone-less strings whose meaning can vary by runtime.
-function parseCoinSpotTimestamp(value) {
+export function parseCoinSpotTimestamp(value) {
   if (typeof value !== "string") return null;
   const normalized = value.trim();
   const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/i);
