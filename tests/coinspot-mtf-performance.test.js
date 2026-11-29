@@ -19,6 +19,7 @@ test("reports an empty paper ledger as zero profit without inventing win rate or
   const p = calculateMtfPaperPerformance(base, now);
   assert.equal(p.netPnlAud, 0); assert.equal(p.returnPct, 0); assert.equal(p.closedTrades, 0);
   assert.equal(p.winRatePct, null); assert.equal(p.profitFactor, null); assert.equal(p.equityCurve, null);
+  assert.equal(p.feesPaidComplete,true);
 });
 
 test("calculates net closed-trade performance, fees and rolling windows", () => {
@@ -31,7 +32,7 @@ test("calculates net closed-trade performance, fees and rolling windows", () => 
   assert.equal(p.returnPct, 2.4); assert.equal(p.closedTrades, 2);
   assert.equal(p.winningTrades, 1); assert.equal(p.losingTrades, 1);
   assert.equal(p.winRatePct, 50); assert.equal(p.profitFactor, 2.5);
-  assert.equal(p.feesPaidAud, .4); assert.equal(p.rolling24hPnlAud, 4);
+  assert.equal(p.feesPaidAud, .4); assert.equal(p.feesPaidComplete,true); assert.equal(p.rolling24hPnlAud, 4);
   assert.equal(p.rolling7dPnlAud, 2.4); assert.equal(p.rolling30dPnlAud, 2.4);
 });
 
@@ -55,7 +56,7 @@ test("includes unrealized P&L in net P&L but not in closed-trade win statistics"
   const p = calculateMtfPaperPerformance(account, now);
   assert.equal(p.netPnlAud, -.5); assert.equal(p.returnPct, -.5);
   assert.equal(p.closedTrades, 0); assert.equal(p.openPosition, true);
-  assert.equal(p.feesPaidAud, 0.1);
+  assert.equal(p.feesPaidAud, 0.1); assert.equal(p.feesPaidComplete,true);
 });
 
 test("uses cumulative ledger realized P&L when the retained trade history reaches its 200-trade cap", () => {
@@ -214,6 +215,7 @@ test("withholds as-of performance when an open-position entry fee or fill cost d
   },now);
   assert.equal(p.invalidOpenPositionCostEvidence,true);
   assert.equal(p.feesPaidAud,null);
+  assert.equal(p.feesPaidComplete,false);
   assert.equal(p.equityAud,null);
   assert.equal(p.realizedPnlAud,null);
   assert.equal(p.unrealizedPnlAud,null);
