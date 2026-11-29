@@ -107,6 +107,11 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const tradeHistoryAtLimit = trades.length >= 200;
   const hasInvalidCloseEvidence = invalidClosedTradeCount > 0;
   const hasFutureCloseEvidence = futureClosedTradeCount > 0;
+  // A partial as-of subset must not be presented as complete closed-trade
+  // statistics. Keep the valid record count for diagnostics, but withhold
+  // win/loss aggregates and per-model outcomes when any retained close is
+  // malformed or dated after the requested as-of clock.
+  const closedTradeStatisticsAvailable = !hasInvalidCloseEvidence && !hasFutureCloseEvidence;
   const incompleteAsOfLedger = hasInvalidCloseEvidence || hasFutureCloseEvidence ||
     invalidOpenPositionCostEvidence;
   // A future-dated close can already be included in cumulative realized P&L
@@ -171,7 +176,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
       futureClosedTradeCount === 0 && !invalidOpenPositionCostEvidence,
     invalidClosedTradeCount,
     futureClosedTradeCount,
-    byEntryModel,
+    byEntryModel: closedTradeStatisticsAvailable ? byEntryModel : [],
     interpretation: "Entry-model outcomes and recorded spread/risk usage are descriptive paper-trade feedback only; they do not establish a causal edge, calibrated prediction or profitability."
   };
   return {
@@ -185,6 +190,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     returnPct: equity !== null && startingCapital > 0 ? round((equity / startingCapital - 1) * 100) : null,
     closedTrades: validTrades.length,
     retainedClosedTradeRecords: trades.length,
+    closedTradeStatisticsAvailable,
     invalidClosedTradeCount,
     futureClosedTradeCount,
     performanceDataIntegrityStatus: invalidClosedTradeCount > 0
@@ -199,14 +205,16 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     tradeStatisticsBasis: tradeHistoryAtLimit ? "LATEST_200_RETAINED_CLOSED_TRADES" : "ALL_RETAINED_CLOSED_TRADES",
     tradeStatisticsComplete: !tradeHistoryAtLimit && invalidClosedTradeCount === 0 && futureClosedTradeCount === 0,
     rollingWindowsComplete,
-    winningTrades: wins.length,
-    losingTrades: losses.length,
-    winRatePct: validTrades.length ? round(wins.length / validTrades.length * 100) : null,
-    averageWinAud: average(wins),
-    averageLossAud: average(losses),
-    grossProfitAud: round(grossProfit),
-    grossLossAud: round(grossLoss),
-    profitFactor: grossLoss > 0 ? round(grossProfit / grossLoss) : null,
+    winningTrades: closedTradeStatisticsAvailable ? wins.length : null,
+    losingTrades: closedTradeStatisticsAvailable ? losses.length : null,
+    winRatePct: closedTradeStatisticsAvailable && validTrades.length
+      ? round(wins.length / validTrades.length * 100) : null,
+    averageWinAud: closedTradeStatisticsAvailable ? average(wins) : null,
+    averageLossAud: closedTradeStatisticsAvailable ? average(losses) : null,
+    grossProfitAud: closedTradeStatisticsAvailable ? round(grossProfit) : null,
+    grossLossAud: closedTradeStatisticsAvailable ? round(grossLoss) : null,
+    profitFactor: closedTradeStatisticsAvailable && grossLoss > 0
+      ? round(grossProfit / grossLoss) : null,
     feesPaidAud: fees === null ? null : round(fees),
     feesPaidComplete,
     rolling24hPnlAud: periodPnl(24 * 60 * 60 * 1000),
