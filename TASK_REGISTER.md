@@ -526,3 +526,13 @@ Updated after local implementation and automated verification on `edge-productio
 - Regression tests added for custom capital accounting, strict candle types, missing hourly intervals, signal/entry chronology and UI diagnostics.
 - Validation pending CI and Pages preview. No data source is newly connected or independently verified; no profitability claim is made.
 - All crypto behavior remains deterministic historical simulation and paper-only research. No broker credentials, live order routes or real-money execution were added.
+
+
+## 2026-11-29 — Strict timestamp and numeric validation for crypto research imports
+
+- [x] Require explicit ISO-8601 timestamps with a timezone designator for direct crypto research candle arrays and timestamp-based CSV imports; reject locale-style, timezone-less, impossible calendar, invalid clock and invalid offset values.
+- [x] Normalize accepted explicit-offset timestamps to canonical UTC before chronological and contiguous-hourly checks.
+- [x] Restrict CSV numeric cells to finite decimal tokens; reject hexadecimal-style coercions rather than treating them as OHLCV prices.
+- [x] Add regression tests for rejected ambiguous timestamps, valid UTC-offset equivalence and malformed numeric tokens.
+- Research and CSV ingestion only: no MTF entry thresholds, paper ledger, fee/slippage settings, sizing, stops, loss limits, live-execution settings or credentials are changed.
+- [ ] Verify CI, production Pages and scheduled paper-engine runtime after merge. No profitability claim is made.
