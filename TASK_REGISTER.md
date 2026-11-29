@@ -746,3 +746,16 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Report the exact malformed account-total fields instead of coercing them to zero.
 - [x] Do not reconstruct lifetime realised P&L from the newest 200 retained closes when the cumulative account total is missing.
 - [x] Keep independently validated closed-trade statistics available when only account-level totals are malformed; do not alter the paper ledger or any trading/risk controls.
+
+
+### Production verification — 2026-11-29 22:10 UTC
+
+- [x] PR #161 merged as `5f2106a3780bd4c10f9b95e5d7ef60b0c05a1657`; EDGE CI #1844 passed 482 tests with zero failures, plus syntax, ASX research and Pages build checks.
+- [x] Cloudflare Worker v218 deployed at 100% traffic (version `0d8b8195-6ab0-4daa-8e21-9a4fe7a08bc9`, deployment `cac5cc94-48fd-445e-97d7-9bf3b50bb801`); Worker deployment workflow #242 succeeded.
+- [x] Pages production deployment #364 succeeded for the same main commit.
+- [x] Actual scheduled Worker v218 MTF scan at `2026-11-29T22:10:37.237Z`: `COLLECTING_LIVE_DAY`, 8/36 history requests, BTC 1,176 accepted trades and ETH 194; zero partial rows, zero pending windows, both date batches complete.
+- [x] Authenticated provider reconciliation evidence remains `VALIDATED`: BTC 858 full-day / 858 partition trades; ETH 172 / 172; zero out-of-range trades. Last probe `2026-11-29T13:15:37.222Z`.
+- [x] BTC history: 125 daily, 720 validated four-hour candles, contiguous 240-candle signal window. ETH history: 125 daily, 717 validated four-hour candles, 240 actual signal-window candles with one independently confirmed zero-trade interval; no synthetic candles.
+- [x] KV account/status/history timestamps converged at `2026-11-29T22:10:37.237Z`; `CONSISTENT_IN_MEMORY_SNAPSHOT`, no last error. Production performance reports `VALIDATED_RETAINED_CLOSES`, A$100 equity, A$0 P&L/fees, and `INSUFFICIENT_SAMPLE`.
+- [x] Both markets remain `NO_TRADE`: BTC fails daily trend, four-hour trend, positive long-term slope and entry trigger; ETH fails those same gates plus liquidity (56.11 bps spread > 50 bps). AI review remains `NOT_REQUIRED`; no thresholds were relaxed.
+- [x] Paper-only true, live trading false, read-only CoinSpot credentials unchanged. No real orders, cancellations, withdrawals or transfers submitted.
