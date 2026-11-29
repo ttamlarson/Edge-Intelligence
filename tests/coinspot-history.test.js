@@ -135,13 +135,40 @@ test("merges updates by candle timestamp and keeps the newest bounded history",(
  const base={open:1,high:2,low:1,close:2,volume:1};
  const merged=mergeCoinSpotCandles(
   [{...base,timestamp:"2026-11-23T00:00:00Z"},{...base,timestamp:"2026-11-24T00:00:00Z"}],
-  [{...base,close:3,timestamp:"2026-11-24T00:00:00Z"},{...base,timestamp:"2026-11-25T00:00:00Z"}],2
+  [{...base,high:3,close:3,timestamp:"2026-11-24T00:00:00Z"},{...base,timestamp:"2026-11-25T00:00:00Z"}],2
  );
  assert.equal(merged.length,2);
  assert.equal(merged[0].close,3);
  assert.equal(merged[1].timestamp,"2026-11-25T00:00:00Z");
 });
 
+
+test("rejects malformed or non-executable candles before merging cached history", () => {
+ const valid = {
+  timestamp:"2026-11-23T00:00:00.000Z",
+  open:10,high:12,low:9,close:11,volume:2,
+  quoteVolumeAud:21,tradeCount:3
+ };
+ const invalid = [
+  ["numeric timestamp",{...valid,timestamp:1795392000000}],
+  ["timezone-less timestamp",{...valid,timestamp:"2026-11-23 00:00:00"}],
+  ["impossible calendar date",{...valid,timestamp:"2026-02-30T00:00:00.000Z"}],
+  ["high below open/close",{...valid,high:10.5}],
+  ["low above open/close",{...valid,low:11.5}],
+  ["zero volume",{...valid,volume:0}],
+  ["negative volume",{...valid,volume:-1}],
+  ["zero trade count",{...valid,tradeCount:0}],
+  ["non-finite quote volume",{...valid,quoteVolumeAud:Infinity}]
+ ];
+ for (const [label,candle] of invalid) {
+  assert.throws(
+   () => mergeCoinSpotCandles([], [{...candle}], 10),
+   /Invalid CoinSpot candle in cache/,
+   label
+  );
+ }
+ assert.equal(mergeCoinSpotCandles([], [valid], 10).length, 1);
+});
 
 test("retains up to 720 actual four-hour candles for extended multi-timeframe history", () => {
  const base={open:100,high:101,low:99,close:100,volume:1};
