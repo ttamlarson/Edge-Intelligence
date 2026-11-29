@@ -617,7 +617,7 @@ test("CoinSpot MTF scheduled errors redact credentials from telemetry and propag
  const secret = "coinspot-readonly-secret-abcdef012345";
  const signature = "a".repeat(128);
  const bearer = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.eyJzaWduYXR1cmUiOiJ4eHgifQ";
- const upstreamMessage = \`upstream CoinSpot failure api_key=\${key} secret=\${secret} signature=\${signature} Authorization: Bearer \${bearer}\`;
+ const upstreamMessage = "upstream CoinSpot failure api_key=" + key + " secret=" + secret + " signature=" + signature + " Authorization: Bearer " + bearer;
  const env = {
   EDGE_KV: { get: async () => { throw new Error(upstreamMessage); } },
   COINSPOT_READONLY_KEY: key,
