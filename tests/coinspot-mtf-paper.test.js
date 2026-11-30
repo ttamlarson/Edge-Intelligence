@@ -1255,3 +1255,47 @@ test("paper entry requires positive signal volume reconciled to the validated co
  assert.equal(valid.openPosition.coin, "BTC");
  assert.equal(validateMtfPaperAccount(valid), true);
 });
+
+
+test("versioned open and closed MTF records cannot downgrade by removing both model-version markers", () => {
+ const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[candidate()],now});
+ assert.ok(opened.openPosition);
+ const downgradedOpen=structuredClone(opened);
+ delete downgradedOpen.openPosition.costModelVersion;
+ delete downgradedOpen.openPosition.riskModelVersion;
+ assert.throws(()=>validateMtfPaperAccount(downgradedOpen),/position failed validation/);
+
+ const position=opened.openPosition;
+ const exitAt="2026-11-25T09:00:00.000Z";
+ const exitMarket=candidate("BTC",position.signalAt,100000,"DONCHIAN_BREAKOUT",exitAt);
+ exitMarket.quote={...exitMarket.quote,bid:position.stopPrice*.9,ask:position.stopPrice,last:position.stopPrice,retrievedAt:exitAt};
+ const closed=processMtfPaperAccount(opened,{markets:[exitMarket],now:exitAt});
+ assert.equal(closed.openPosition,null);
+ assert.equal(closed.closedTrades.length,1);
+ const downgradedClosed=structuredClone(closed);
+ delete downgradedClosed.closedTrades[0].costModelVersion;
+ delete downgradedClosed.closedTrades[0].riskModelVersion;
+ assert.throws(()=>validateMtfPaperAccount(downgradedClosed),/ledger failed validation/);
+ assert.equal(closed.paperOnly,true);
+ assert.equal(closed.liveTradingEnabled,false);
+});
+
+test("genuine legacy MTF positions and closes without versioned evidence remain readable", () => {
+ const versioned=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[candidate()],now});
+ const legacyFields=[
+  "costModelVersion","riskModelVersion","referenceAsk","referenceBid",
+  "entryEquityAud","entryCashAvailableAud","dailyLossAtEntryAud"
+ ];
+ const legacyOpen=structuredClone(versioned);
+ for(const key of legacyFields) delete legacyOpen.openPosition[key];
+ assert.equal(validateMtfPaperAccount(legacyOpen),true);
+
+ const position=versioned.openPosition;
+ const exitAt="2026-11-25T09:00:00.000Z";
+ const exitMarket=candidate("BTC",position.signalAt,100000,"DONCHIAN_BREAKOUT",exitAt);
+ exitMarket.quote={...exitMarket.quote,bid:position.stopPrice*.9,ask:position.stopPrice,last:position.stopPrice,retrievedAt:exitAt};
+ const closed=processMtfPaperAccount(versioned,{markets:[exitMarket],now:exitAt});
+ const legacyClosed=structuredClone(closed);
+ for(const key of legacyFields) delete legacyClosed.closedTrades[0][key];
+ assert.equal(validateMtfPaperAccount(legacyClosed),true);
+});

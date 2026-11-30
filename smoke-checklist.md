@@ -138,6 +138,7 @@
 - [ ] Confirm a transient transport failure retries once with a higher nonce and records `COINSPOT_TIMEOUT` or `COINSPOT_NETWORK_ERROR` rather than silently advancing the history cursor.
 - [ ] Confirm each persisted candle is derived from validated CoinSpot BTC/AUD or ETH/AUD completed orders, with no fabricated missing buckets.
 - [ ] Confirm the paper ledger remains AUD 100, live trading disabled, no more than one open position, 0.5% round-trip-cost-aware risk, 25% allocation and AUD 3 daily-loss cap including unrealized losses.
+- [ ] Strip both cost/risk model-version markers from a versioned open position and closed trade while retaining reference-price/risk evidence; validation must fail closed. Confirm genuinely legacy records without versioned evidence remain readable.
 - [ ] Confirm current quotes are still fetched during history warm-up so existing positions remain marked and stop-managed, and new positions immediately reflect bid-side fees/slippage in equity and daily loss.
 - [ ] Do not treat a market as entry-ready until at least 110 completed daily and 210 completed four-hour candles are fresh, contiguous and validated; continue forward paper validation. Live trading remains disabled and is outside this paper workflow.
 
