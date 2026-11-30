@@ -335,3 +335,7 @@ A confirmed zero-trade four-hour interval makes the immediately preceding candle
 ## MTF entry evidence anchored to validated OHLCV — 30 November 2026
 
 The paper-entry boundary now compares candidate evidence with compact anchors derived from the same validated CoinSpot history used by the strategy: the last completed daily close, current four-hour open/close, preceding actual four-hour timestamp/close, and the 20/55/100-bar prior highs. It also rejects a daily regime candle that was not complete by the four-hour signal close or is stale. Candidate daily/4-hour price and Donchian evidence must match the validated candles; internally consistent values that disagree with those source anchors are rejected. Confirmed zero-trade gaps remain explicit; only pullback reclaim requires adjacent candles. Entry gates, fees, slippage, sizing, stops, loss limits and paper-only flags are unchanged.
+
+## CoinSpot timestamp and stored-candle canonicalization — 30 November 2026
+
+CoinSpot trade timestamps may include a known ISO-8601 offset, but offsets outside ±14:00 and the unknown-offset marker `-00:00` are rejected. Cached OHLCV candle timestamps must already be canonical UTC `toISOString()` values; offset timestamps and non-canonical UTC spellings are rejected at the merge boundary instead of being persisted and later discarded by strategy-history validation. This is a fail-closed data-integrity change only: it does not alter market gates, fees, slippage, sizing, stops, loss limits, provider permissions or paper/live safety flags.
