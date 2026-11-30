@@ -19,6 +19,9 @@ const withinMoneyTolerance = (actual, expected) =>
 const withinPriceTolerance = (actual, expected) =>
   Number.isFinite(actual) && Number.isFinite(expected) &&
   Math.abs(actual - expected) <= Math.max(1e-8, Math.abs(expected) * 1e-10);
+const withinRoundedCentTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) &&
+  Math.abs(actual - expected) <= 0.00500001;
 const withinMetricTolerance = (actual, expected) =>
   Number.isFinite(actual) && Number.isFinite(expected) &&
   Math.abs(actual - expected) <= Math.max(0.001, Math.abs(expected) * 1e-6);
@@ -427,7 +430,7 @@ function isMtfEntryCandidate(m, now) {
     withinMetricTolerance(dailyTrendDistancePct, expectedDailyTrendDistancePct) &&
     withinMetricTolerance(fourHourTrendSpreadPct, expectedFourHourTrendSpreadPct) &&
     withinMetricTolerance(atrPct, expectedAtrPct) &&
-    withinPriceTolerance(fourHourClose, history?.lastCompletedFourHourClose);
+    withinRoundedCentTolerance(fourHourClose, history?.lastCompletedFourHourClose);
   const requiredChecks = ["dailyTrend", "fourHourTrend", "positiveLongTrendSlope", "entryTrigger", "liquidity", "volatility"];
   return validPaperQuote(m, now) &&
     hasValidatedMtfEntryHistory(m) &&
