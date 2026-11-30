@@ -849,4 +849,6 @@ Updated after local implementation and automated verification on `edge-productio
 - The paper engine now independently reconstructs the EMA200 slope, Donchian breakout vote count, and complete adjacent-candle EMA20 reclaim before candidate ranking. Missing, coercible, reordered, stale/non-adjacent or contradictory evidence is rejected.
 - Added regression cases for contradictory EMA200 slope, missing/reordered/malformed Donchian levels, mismatched vote counts, non-adjacent previous candles, and false pullback-reclaim evidence; retained valid Donchian and pullback paper-entry coverage.
 - No entry threshold, spread/volatility gate, fee, slippage, allocation, risk budget, stop, loss limit, ledger schema, live-trading flag or CoinSpot credential scope was changed.
-- Work is isolated on `edge-production-remediation-mtf-entry-evidence-20261130-run11`; production remains on the previously verified Worker until the PR passes CI and is merged.
+- Work is isolated on `edge-production-remediation-mtf-entry-evidence-20261130-run11`; PR #168 is open against main.
+- PR CI runs #46352171343 and #46352154944 both passed: 500 tests, zero failures; JavaScript syntax, ASX research checks and static Pages build/artifact validation also passed.
+- Cloudflare Pages PR preview check succeeded. Production Worker remains on v224 pending merge; no production deployment was triggered from this branch.
