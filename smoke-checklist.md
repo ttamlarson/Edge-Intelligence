@@ -160,7 +160,7 @@
 
 - [ ] Verify :00 runs other research providers without CoinSpot MTF.
 - [ ] Verify all eleven CoinSpot MTF slots (:05, :10, :15, :20, :25, :30, :35, :40, :45, :50 and :55) run the MTF engine alone; non-five-minute invocations and :00 must not start it.
-- [ ] Verify missing, non-numeric, unsafe-integer or otherwise malformed `ScheduledEvent.scheduledTime` values fail closed without a wall-clock fallback, while timestamps with seconds inside a valid five-minute UTC slot (for example :05:37) remain eligible.
+- [x] Regression coverage verifies missing, non-numeric, unsafe-integer and malformed `ScheduledEvent.scheduledTime` values fail closed without a wall-clock fallback, while timestamps with seconds inside an eligible five-minute UTC slot remain valid; PR #186 CI passed 513/513 tests.
 - [ ] Seed a recent provider-probe cache with unauthenticated status, a `checkedAt`/cursor mismatch, wrong BTC/AUD or ETH/AUD pair, non-zero out-of-range trades, missing timestamp formats, mismatched raw epoch-ms counts or a stale epoch-ms summary; verify the next sync refreshes the read-only probe. If only the derived `partitionValidation` record is missing or stale while raw evidence still reconciles, verify sync repairs that summary without repeating provider requests. A valid authenticated probe remains fresh only until the 24-hour boundary.
 - [ ] Verify each CoinSpot slot processes no more than four historical UTC dates (up to 44 dates/hour); a 120-day warm-up is approximately 2 hours 45 minutes at the full allowance, with retries extending the estimate.
 
@@ -442,4 +442,16 @@
 - [x] Actual v235 scheduled scan at `2026-11-30T11:20:37.210Z` completed as `COLLECTING_LIVE_DAY`, with no last error; history/status/strategy KV clocks converged and revision guard validated.
 - [x] BTC/AUD and ETH/AUD volume evidence matched exactly at 4.94485235 and 6.92190562 base units respectively; both markets remain NO_TRADE for bearish multi-timeframe/entry-trigger reasons, not liquidity or history-readiness failures.
 - [x] Ledger remains A$100 cash/equity, zero positions/trades/P&L/fees; paper-only true and live trading false.
+- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
+
+## CoinSpot MTF scheduled timestamp guard — production verification, 30 November 2026
+
+- [x] PR #185 removed the wall-clock fallback; PR #186 corrected the slot test to allow seconds within a UTC minute after production telemetry showed scheduled timestamps at :37 seconds.
+- [x] PR CI #46416472970 and main CI #46416592324 passed 513/513 deterministic tests; Worker deployment workflow #46416592480 succeeded.
+- [x] Worker v237 `22bc1ce4-1165-4be7-bdae-d1ae7a43770d` deployed at 100% (deployment `52686bb5-84cc-4b94-81fa-e1814e23d030`); five-minute cron retained.
+- [x] Pages production deployment `a2dbcaf1-18e5-4ae5-a3e7-c4fbe86df9c0` succeeded for main commit `b3f3d6c7deb61177f7023046315b31bec025d10a`.
+- [x] Actual v237 MTF scan at `2026-11-30T12:15:37.252Z` completed with outcome `ok`, `COLLECTING_LIVE_DAY`, no last error, and 6/36 history requests. The telemetry scheduled timestamp was `1796040937` (12:15:37Z), confirming the second-offset event was accepted.
+- [x] KV status/history/strategy clocks converged; consistency `CONSISTENT_IN_MEMORY_SNAPSHOT`, revision guard `VALIDATED`.
+- [x] BTC/AUD and ETH/AUD each retain 126 daily and 720 four-hour candles; validated four-hour counts 718/720, 240-candle signal windows, zero invalid OHLCV/duplicate/noncanonical/misaligned records, and zero complete-day aggregate mismatches across 119 BTC / 117 ETH days.
+- [x] Both pairs remain `NO_TRADE` due bearish daily/four-hour/long-slope gates and no entry trigger; ETH additionally fails the 50 bps spread/liquidity gate. Ledger remains A$100, zero positions, zero closed trades and zero P&L.
 - [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
