@@ -1072,3 +1072,14 @@ test("accepts consistent Donchian and pullback-reclaim paper candidates", () => 
  assert.equal(pullback.paperOnly,true);
  assert.equal(pullback.liveTradingEnabled,false);
 });
+
+
+test("accepts cent-rounded signal closes that still match the validated candle", () => {
+ const market = candidate();
+ market.history.lastCompletedFourHourClose += 0.004;
+ const opened = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[market],now});
+ assert.ok(opened.openPosition);
+ assert.equal(opened.openPosition.coin,"BTC");
+ assert.equal(opened.paperOnly,true);
+ assert.equal(opened.liveTradingEnabled,false);
+});
