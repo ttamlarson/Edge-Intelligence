@@ -774,3 +774,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Persisted account, status and history timestamps match at `2026-11-29T23:15:37.186Z`; `historySyncConsistency=CONSISTENT_IN_MEMORY_SNAPSHOT`; no last error. No scan-error or sync-skip events in the checked post-deployment window.
 - [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, zero open/closed trades, A$0 fees (complete). BTC fails daily/four-hour trend, long-slope and entry-trigger gates; ETH fails those plus liquidity. Both remain `NO_TRADE`; AI review is correctly `NOT_REQUIRED` because no deterministic candidate qualified.
 - [x] Paper-only remains true; live trading remains disabled; CoinSpot credentials remain read-only; coordinator exposes only paper-sync acquire/release; no real orders, cancellations, withdrawals or transfers submitted. No risk parameters or live-trading safety flags changed.
+
+
+## 2026-11-30 — ASX provenance and calibration guardrails
+
+- Added strict timezone-aware ISO-8601 parsing to the ASX walk-forward research boundary; normalize accepted offsets to UTC and reject ambiguous or impossible timestamps before session grouping.
+- Tightened current/versioned ASX AI calibration eligibility: require source metadata version 1, DataCedar HTTPS provenance, raw ASX daily/AUD evidence, provider row counts, explicit fingerprint scope, canonical UTC timestamps and retrieval/request/review chronology.
+- Preserved only the explicitly unversioned legacy calibration compatibility path; versioned records missing current provenance are excluded.
+- Added regression tests for timezone-naive/date-only/invalid offset timestamps, UTC normalization, missing source metadata version, non-canonical retrieval time and retrieval after AI request.
+- All outcomes remain historical research diagnostics; no AI calibration, profitability, provider licensing or live execution claim is inferred.
