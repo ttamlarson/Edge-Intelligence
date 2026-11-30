@@ -26,6 +26,11 @@ test("CoinSpot MTF scheduler selects all eleven five-minute slots and reserves t
     false,
     "minute 0 is reserved for the other scheduled engines"
   );
+  assert.equal(
+    __test.isCoinSpotMtfScheduleSlot({ scheduledTime: scheduledAtMinute(5) + 37_000 }, configuredEnv),
+    true,
+    "Cloudflare scheduled timestamps may include seconds within an eligible UTC minute"
+  );
 });
 
 test("CoinSpot MTF scheduler ignores non-five-minute cron invocations", () => {
@@ -59,7 +64,6 @@ test("CoinSpot MTF scheduler fails closed when scheduledTime is missing or malfo
     undefined,
     "not-a-timestamp",
     String(scheduledAtMinute(5)),
-    scheduledAtMinute(5) + 1000,
     NaN,
     Infinity,
     5.5,

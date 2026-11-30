@@ -160,7 +160,7 @@
 
 - [ ] Verify :00 runs other research providers without CoinSpot MTF.
 - [ ] Verify all eleven CoinSpot MTF slots (:05, :10, :15, :20, :25, :30, :35, :40, :45, :50 and :55) run the MTF engine alone; non-five-minute invocations and :00 must not start it.
-- [ ] Verify missing, non-numeric, unsafe-integer, second-offset or otherwise malformed `ScheduledEvent.scheduledTime` values fail closed; the scheduler must never substitute the current wall-clock minute.
+- [ ] Verify missing, non-numeric, unsafe-integer or otherwise malformed `ScheduledEvent.scheduledTime` values fail closed without a wall-clock fallback, while timestamps with seconds inside a valid five-minute UTC slot (for example :05:37) remain eligible.
 - [ ] Seed a recent provider-probe cache with unauthenticated status, a `checkedAt`/cursor mismatch, wrong BTC/AUD or ETH/AUD pair, non-zero out-of-range trades, missing timestamp formats, mismatched raw epoch-ms counts or a stale epoch-ms summary; verify the next sync refreshes the read-only probe. If only the derived `partitionValidation` record is missing or stale while raw evidence still reconciles, verify sync repairs that summary without repeating provider requests. A valid authenticated probe remains fresh only until the 24-hour boundary.
 - [ ] Verify each CoinSpot slot processes no more than four historical UTC dates (up to 44 dates/hour); a 120-day warm-up is approximately 2 hours 45 minutes at the full allowance, with retries extending the estimate.
 

@@ -2968,7 +2968,7 @@ function isCoinSpotMtfScheduleSlot(event, env) {
   // start an MTF scan in a slot reserved for another scheduled engine.
   const scheduledTime = event?.scheduledTime;
   if (typeof scheduledTime !== "number" || !Number.isSafeInteger(scheduledTime) ||
-      scheduledTime <= 0 || scheduledTime % 60_000 !== 0) return false;
+      scheduledTime <= 0) return false;
   const date = new Date(scheduledTime);
   if (!Number.isFinite(date.getTime())) return false;
   const minute = date.getUTCMinutes();
