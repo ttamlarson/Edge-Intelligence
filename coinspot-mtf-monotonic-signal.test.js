@@ -40,7 +40,12 @@ function btcMarket(now, signalAt, { dailyTrend = true, bid = 1000, ask = 1000.1 
       status: "BUY_CANDIDATE_PAPER_ONLY",
       signalAt,
       entryModel: "DONCHIAN_BREAKOUT",
-      execution: { orderIntent: "NONE", paperOnly: true, liveTradingEnabled: false },
+      triggerModel: "DONCHIAN_BREAKOUT",
+      marketRegime: dailyTrend ? "BULLISH" : "NOT_BULLISH",
+      execution: {
+        orderIntent: "NONE", paperOnly: true,
+        requiresNextExecutableQuote: true, liveTradingEnabled: false
+      },
       checks: {
         dailyTrend,
         fourHourTrend: true,
@@ -51,8 +56,21 @@ function btcMarket(now, signalAt, { dailyTrend = true, bid = 1000, ask = 1000.1 
         breakoutVotes: true,
         pullbackReclaim: false
       },
-      indicators: { atr20: 1, breakoutVotes: 3, longTrendSlopePct: 1 },
-      risk: { initialStopDistance: 2.5 }
+      indicators: {
+        dailyClose: 1000, dailyEma100: dailyTrend ? 990 : 1010,
+        dailyTrendDistancePct: (1000 / (dailyTrend ? 990 : 1010) - 1) * 100,
+        fourHourClose: 1000, fourHourEma20: 1000, fourHourEma50: 1001, fourHourEma200: 1000,
+        fourHourTrendSpreadPct: 0.1, longTrendSlopePct: 1,
+        atr20: 2.5, atrPct: 0.25, breakoutVotes: 3,
+        fourHourActualCandles: 720,
+        spreadBps: (ask - bid) / midpoint * 10000
+      },
+      risk: {
+        initialStopDistance: 6.25,
+        stopReference: "actual_next_executable_fill_minus_2.5_ATR",
+        trailingStop: "highest_completed_4h_close_since_entry_minus_3_ATR",
+        maximumHoldingDays: 30, maximumNotionalAllocationPct: 25, riskBudgetPct: 0.5
+      }
     }
   };
 }

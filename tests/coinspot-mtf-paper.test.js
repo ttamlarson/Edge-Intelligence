@@ -19,14 +19,36 @@ function validatedHistory(lastCompletedFourHourAt, lastCompletedFourHourClose) {
 }
 function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,entryModel="DONCHIAN_BREAKOUT",retrievedAt=now){
  const bid=ask*.999;
- const breakoutVotes=entryModel==="DONCHIAN_BREAKOUT";
+ const breakoutVotes=entryModel==="DONCHIAN_BREAKOUT"?3:0;
  const pullbackReclaim=entryModel==="PULLBACK_RECLAIM";
- return {coin,pair:coin+"/AUD",history:validatedHistory(signalAt,ask),quote:{pair:coin+"/AUD",bid,ask,last:ask,spreadBps:(ask-bid)/((ask+bid)/2)*10000,retrievedAt},signal:{
-  strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",signalAt,entryModel,
-  indicators:{breakoutVotes:breakoutVotes?3:0,atr20:1000},risk:{initialStopDistance:2500},
-  checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,breakoutVotes,pullbackReclaim,entryTrigger:true,liquidity:true,volatility:true},
-  execution:{orderIntent:"NONE",paperOnly:true,liveTradingEnabled:false}
- }};
+ const dailyEma100=Math.round(ask/1.01*100)/100;
+ const dailyTrendDistancePct=(ask/dailyEma100-1)*100;
+ const fourHourEma50=Math.round(ask*1.001*100)/100;
+ const fourHourEma200=ask;
+ const fourHourTrendSpreadPct=(fourHourEma50/fourHourEma200-1)*100;
+ const spreadBps=(ask-bid)/((ask+bid)/2)*10000;
+ return {coin,pair:coin+"/AUD",history:validatedHistory(signalAt,ask),
+  quote:{pair:coin+"/AUD",bid,ask,last:ask,spreadBps,retrievedAt},
+  signal:{
+   strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",
+   signalAt,entryModel,triggerModel:entryModel,marketRegime:"BULLISH",
+   indicators:{
+    dailyClose:ask,dailyEma100,dailyTrendDistancePct,
+    fourHourClose:ask,fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,fourHourEma50,fourHourEma200,fourHourTrendSpreadPct,
+    longTrendSlopePct:0.05,atr20:1000,atrPct:1000/ask*100,
+    breakoutVotes,fourHourActualCandles:720,spreadBps
+   },
+   risk:{
+    initialStopDistance:2500,
+    stopReference:"actual_next_executable_fill_minus_2.5_ATR",
+    trailingStop:"highest_completed_4h_close_since_entry_minus_3_ATR",
+    maximumHoldingDays:30,maximumNotionalAllocationPct:25,riskBudgetPct:0.5
+   },
+   checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,
+    breakoutVotes:entryModel==="DONCHIAN_BREAKOUT",pullbackReclaim,entryTrigger:true,liquidity:true,volatility:true},
+   execution:{orderIntent:"NONE",paperOnly:true,requiresNextExecutableQuote:true,liveTradingEnabled:false}
+  }
+ };
 }
 test("new entries require validated daily/four-hour provenance and the exact latest completed signal candle",()=>{
  const base=candidate();
@@ -124,6 +146,7 @@ test("does not repeat an already processed signal",()=>{let a=processMtfPaperAcc
 test("does not consume a signal when risk sizing falls below the minimum notional",()=>{
  const undersized=candidate();
  undersized.signal.indicators.atr20=10000;
+ undersized.signal.indicators.atrPct=10;
  undersized.signal.risk.initialStopDistance=25000;
  const skipped=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[undersized],now});
  assert.equal(skipped.openPosition,null);
@@ -185,8 +208,9 @@ test("risk-aware MTF ranking prefers lower executable spread and persists the en
 test("MTF candidate ranking prioritises lower fee-adjusted stop-risk budget use",()=>{
  const riskLimited=candidate("BTC");
  const allocationLimited=candidate("ETH");
- allocationLimited.signal.indicators.atr20=100;
- allocationLimited.signal.risk.initialStopDistance=250;
+ allocationLimited.signal.indicators.atr20=300;
+ allocationLimited.signal.indicators.atrPct=0.3;
+ allocationLimited.signal.risk.initialStopDistance=750;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[riskLimited,allocationLimited],now});
  assert.equal(opened.openPosition.coin,"ETH");
  assert.ok(opened.lastCandidateRanking[0].riskBudgetUsePct<opened.lastCandidateRanking[1].riskBudgetUsePct);
@@ -764,8 +788,9 @@ test("legacy closed trades still reconcile configured fees without reference-pri
 
 test("persisted MTF risk evidence rejects open positions above the allocation ceiling", () => {
  const lowAtr=candidate("ETH");
- lowAtr.signal.indicators.atr20=100;
- lowAtr.signal.risk.initialStopDistance=250;
+ lowAtr.signal.indicators.atr20=300;
+ lowAtr.signal.indicators.atrPct=0.3;
+ lowAtr.signal.risk.initialStopDistance=750;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[lowAtr],now});
  assert.ok(opened.openPosition);
  const tampered=structuredClone(opened);
@@ -970,4 +995,99 @@ test("coercible completed-candle closes cannot tighten a live paper stop or trig
   assert.equal(validateMtfPaperAccount(managed), true);
   assert.equal(managed.paperOnly, true);
   assert.equal(managed.liveTradingEnabled, false);
+});
+
+
+test("rejects malformed or contradictory MTF candidate indicator evidence before paper entry", () => {
+ const invalidCases = [
+  ["string long-term slope", market => { market.signal.indicators.longTrendSlopePct = "0.05"; }],
+  ["boolean long-term slope", market => { market.signal.indicators.longTrendSlopePct = true; }],
+  ["array long-term slope", market => { market.signal.indicators.longTrendSlopePct = [0.05]; }],
+  ["zero long-term slope", market => { market.signal.indicators.longTrendSlopePct = 0; }],
+  ["negative long-term slope", market => { market.signal.indicators.longTrendSlopePct = -0.05; }],
+  ["string daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = "1"; }],
+  ["negative daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = -1; }],
+  ["daily close/EMA contradicts bullish gate", market => { market.signal.indicators.dailyClose = market.signal.indicators.dailyEma100 * 0.99; }],
+  ["inconsistent daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct += 0.5; }],
+  ["string four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct = "0.1"; }],
+  ["negative four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct = -0.1; }],
+  ["four-hour EMAs contradict bullish gate", market => { market.signal.indicators.fourHourEma50 = market.signal.indicators.fourHourEma200 * 0.99; }],
+  ["inconsistent four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct += 0.5; }],
+  ["string ATR percent", market => { market.signal.indicators.atrPct = "1"; }],
+  ["inconsistent ATR percent", market => { market.signal.indicators.atrPct *= 2; }],
+  ["ATR percent below strategy volatility floor", market => { market.signal.indicators.atr20 = 100; market.signal.indicators.atrPct = 0.1; market.signal.risk.initialStopDistance = 250; }],
+  ["ATR percent above strategy volatility ceiling", market => { market.signal.indicators.atr20 = 13000; market.signal.indicators.atrPct = 13; market.signal.risk.initialStopDistance = 32500; }],
+  ["string signal spread", market => { market.signal.indicators.spreadBps = "10"; }],
+  ["missing actual candle count", market => { delete market.signal.indicators.fourHourActualCandles; }],
+  ["inconsistent actual candle count", market => { market.signal.indicators.fourHourActualCandles = 210; }],
+  ["signal close disagrees with validated history", market => { market.signal.indicators.fourHourClose += 1; }]
+ ];
+ for (const [label, mutate] of invalidCases) {
+  const invalid = candidate();
+  mutate(invalid);
+  const blocked = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[invalid],now});
+  assert.equal(blocked.openPosition,null,label);
+  assert.equal(blocked.cashAud,100,label);
+  assert.deepEqual(blocked.lastProcessed,{},label);
+  assert.deepEqual(blocked.lastCandidateRanking,[],label);
+  assert.equal(blocked.paperOnly,true,label);
+  assert.equal(blocked.liveTradingEnabled,false,label);
+ }
+});
+
+test("requires candidate regime, trigger, execution and risk metadata to agree", () => {
+ const invalidCases = [
+  ["non-bullish regime", market => { market.signal.marketRegime = "NOT_BULLISH"; }],
+  ["mismatched trigger model", market => { market.signal.triggerModel = "PULLBACK_RECLAIM"; }],
+  ["breakout vote count disagrees with breakout gate", market => { market.signal.indicators.breakoutVotes = 1; }],
+  ["entry trigger disagrees with alternatives", market => { market.signal.checks.entryTrigger = false; }],
+  ["pullback reclaim does not clear EMA20", market => { market.signal.entryModel = "PULLBACK_RECLAIM"; market.signal.triggerModel = "PULLBACK_RECLAIM"; market.signal.checks.breakoutVotes = false; market.signal.checks.pullbackReclaim = true; market.signal.indicators.breakoutVotes = 0; market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose; }],
+  ["pullback entry without reclaim evidence", market => {
+   market.signal.entryModel = "PULLBACK_RECLAIM";
+   market.signal.triggerModel = "PULLBACK_RECLAIM";
+   market.signal.indicators.breakoutVotes = 0;
+   market.signal.checks.breakoutVotes = false;
+   market.signal.checks.pullbackReclaim = false;
+  }],
+  ["missing next executable quote requirement", market => { market.signal.execution.requiresNextExecutableQuote = false; }],
+  ["altered stop reference", market => { market.signal.risk.stopReference = "signal close"; }],
+  ["altered trailing stop policy", market => { market.signal.risk.trailingStop = "intrabar high"; }],
+  ["altered risk budget", market => { market.signal.risk.riskBudgetPct = 1; }],
+  ["altered allocation cap", market => { market.signal.risk.maximumNotionalAllocationPct = 50; }]
+ ];
+ for (const [label, mutate] of invalidCases) {
+  const invalid = candidate();
+  mutate(invalid);
+  const blocked = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[invalid],now});
+  assert.equal(blocked.openPosition,null,label);
+  assert.equal(blocked.cashAud,100,label);
+  assert.deepEqual(blocked.lastProcessed,{},label);
+  assert.deepEqual(blocked.lastCandidateRanking,[],label);
+  assert.equal(blocked.paperOnly,true,label);
+  assert.equal(blocked.liveTradingEnabled,false,label);
+ }
+});
+
+test("accepts consistent Donchian and pullback-reclaim paper candidates", () => {
+ const breakout = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[candidate()],now});
+ assert.ok(breakout.openPosition);
+ assert.equal(breakout.openPosition.entryModel,"DONCHIAN_BREAKOUT");
+ const pullback = processMtfPaperAccount(createMtfPaperAccount(now), {
+  markets:[candidate("ETH","2026-11-25T04:00:00.000Z",100000,"PULLBACK_RECLAIM")],now
+ });
+ assert.ok(pullback.openPosition);
+ assert.equal(pullback.openPosition.entryModel,"PULLBACK_RECLAIM");
+ assert.equal(pullback.paperOnly,true);
+ assert.equal(pullback.liveTradingEnabled,false);
+});
+
+
+test("accepts cent-rounded signal closes that still match the validated candle", () => {
+ const market = candidate();
+ market.history.lastCompletedFourHourClose += 0.004;
+ const opened = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[market],now});
+ assert.ok(opened.openPosition);
+ assert.equal(opened.openPosition.coin,"BTC");
+ assert.equal(opened.paperOnly,true);
+ assert.equal(opened.liveTradingEnabled,false);
 });

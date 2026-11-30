@@ -304,10 +304,25 @@ test("existing paper positions remain stop-managed while historical candles are 
    unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
    lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourClose:100000},
   quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:now},
-  signal:{strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",signalAt:"2026-11-25T04:00:00.000Z",
-   indicators:{breakoutVotes:3,atr20:1000},risk:{initialStopDistance:2500},
-   checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,breakoutVotes:true,pullbackReclaim:false,entryTrigger:true,liquidity:true,volatility:true},
-   execution:{orderIntent:"NONE",paperOnly:true,liveTradingEnabled:false}}
+  signal:{
+   strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",
+   signalAt:"2026-11-25T04:00:00.000Z",entryModel:"DONCHIAN_BREAKOUT",
+   triggerModel:"DONCHIAN_BREAKOUT",marketRegime:"BULLISH",
+   indicators:{
+    dailyClose:100000,dailyEma100:99000,dailyTrendDistancePct:(100000/99000-1)*100,
+    fourHourClose:100000,fourHourEma20:100000,fourHourEma50:100100,fourHourEma200:100000,fourHourTrendSpreadPct:0.1,
+    longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
+    fourHourActualCandles:420,spreadBps:10
+   },
+   risk:{
+    initialStopDistance:2500,stopReference:"actual_next_executable_fill_minus_2.5_ATR",
+    trailingStop:"highest_completed_4h_close_since_entry_minus_3_ATR",
+    maximumHoldingDays:30,maximumNotionalAllocationPct:25,riskBudgetPct:0.5
+   },
+   checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,
+    breakoutVotes:true,pullbackReclaim:false,entryTrigger:true,liquidity:true,volatility:true},
+   execution:{orderIntent:"NONE",paperOnly:true,requiresNextExecutableQuote:true,liveTradingEnabled:false}
+  }
  }],now});
  assert.ok(opened.openPosition);
  const stop=opened.openPosition.stopPrice;

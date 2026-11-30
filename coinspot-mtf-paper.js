@@ -19,6 +19,12 @@ const withinMoneyTolerance = (actual, expected) =>
 const withinPriceTolerance = (actual, expected) =>
   Number.isFinite(actual) && Number.isFinite(expected) &&
   Math.abs(actual - expected) <= Math.max(1e-8, Math.abs(expected) * 1e-10);
+const withinRoundedCentTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) &&
+  Math.abs(actual - expected) <= 0.00500001;
+const withinMetricTolerance = (actual, expected) =>
+  Number.isFinite(actual) && Number.isFinite(expected) &&
+  Math.abs(actual - expected) <= Math.max(1e-6, Math.abs(expected) * 1e-8);
 function quoteIsFresh(market, now) {
   const retrievedAt = market?.quote?.retrievedAt;
   const retrievedMs = Date.parse(retrievedAt || "");
@@ -369,26 +375,89 @@ function closePosition(a, bid, now, reason) {
 }
 function isMtfEntryCandidate(m, now) {
   const signal = m?.signal, quote = m?.quote, checks = signal?.checks;
+  const indicators = signal?.indicators;
+  const history = m?.history;
   const signalAt = Date.parse(signal?.signalAt || "");
   const scanAt = Date.parse(now);
-  const atr = signal?.indicators?.atr20;
+  const atr = indicators?.atr20;
   const stopDistance = signal?.risk?.initialStopDistance;
-  const breakoutVotes = signal?.indicators?.breakoutVotes;
+  const breakoutVotes = indicators?.breakoutVotes;
+  const dailyClose = indicators?.dailyClose;
+  const dailyEma100 = indicators?.dailyEma100;
+  const dailyTrendDistancePct = indicators?.dailyTrendDistancePct;
+  const fourHourClose = indicators?.fourHourClose;
+  const fourHourEma20 = indicators?.fourHourEma20;
+  const fourHourEma50 = indicators?.fourHourEma50;
+  const fourHourEma200 = indicators?.fourHourEma200;
+  const fourHourTrendSpreadPct = indicators?.fourHourTrendSpreadPct;
+  const longTrendSlopePct = indicators?.longTrendSlopePct;
+  const atrPct = indicators?.atrPct;
+  const signalSpreadBps = indicators?.spreadBps;
+  const fourHourActualCandles = indicators?.fourHourActualCandles;
   const expectedStopDistance = atr * MTF_PAPER_CONFIG.initialStopAtr;
-  const ageAfterSignalClose = scanAt - (signalAt + FOUR_HOUR_MS);
-  const entryModel = signal?.entryModel ||
-    (checks?.pullbackReclaim === true ? "PULLBACK_RECLAIM" : "DONCHIAN_BREAKOUT");
+  const expectedDailyTrendDistancePct = positiveFinite(dailyClose) && positiveFinite(dailyEma100)
+    ? (dailyClose / dailyEma100 - 1) * 100 : Number.NaN;
+  const expectedFourHourTrendSpreadPct = positiveFinite(fourHourEma50) && positiveFinite(fourHourEma200)
+    ? (fourHourEma50 / fourHourEma200 - 1) * 100 : Number.NaN;
+  const expectedAtrPct = positiveFinite(atr) && positiveFinite(fourHourClose)
+    ? atr / fourHourClose * 100 : Number.NaN;
+  const signalAtClose = signalAt + FOUR_HOUR_MS;
+  const ageAfterSignalClose = scanAt - signalAtClose;
+  const entryModel = signal?.entryModel;
+  const triggerEvidenceValid =
+    typeof checks?.breakoutVotes === "boolean" &&
+    typeof checks?.pullbackReclaim === "boolean" &&
+    checks?.entryTrigger === (checks.breakoutVotes || checks.pullbackReclaim) &&
+    checks?.breakoutVotes === (Number.isSafeInteger(breakoutVotes) && breakoutVotes >= 2) &&
+    (entryModel === "DONCHIAN_BREAKOUT"
+      ? checks?.breakoutVotes === true
+      : entryModel === "PULLBACK_RECLAIM" &&
+        checks?.breakoutVotes === false && checks?.pullbackReclaim === true &&
+        positiveFinite(indicators?.fourHourClose) && positiveFinite(indicators?.fourHourEma20) &&
+        indicators.fourHourClose > indicators.fourHourEma20);
+  const indicatorEvidenceValid =
+    positiveFinite(dailyClose) &&
+    positiveFinite(dailyEma100) &&
+    positiveFinite(fourHourClose) &&
+    positiveFinite(fourHourEma20) &&
+    positiveFinite(fourHourEma50) &&
+    positiveFinite(fourHourEma200) &&
+    positiveFinite(longTrendSlopePct) &&
+    positiveFinite(atrPct) &&
+    dailyClose > dailyEma100 &&
+    fourHourEma50 > fourHourEma200 &&
+    Number.isFinite(dailyTrendDistancePct) && dailyTrendDistancePct > 0 &&
+    Number.isFinite(fourHourTrendSpreadPct) && fourHourTrendSpreadPct > 0 &&
+    atrPct >= 0.2 && atrPct <= 12 &&
+    Number.isFinite(signalSpreadBps) && signalSpreadBps >= 0 &&
+    signalSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps &&
+    Number.isSafeInteger(fourHourActualCandles) &&
+    fourHourActualCandles >= 210 &&
+    fourHourActualCandles === history?.indicatorFourHourCandles &&
+    withinMetricTolerance(dailyTrendDistancePct, expectedDailyTrendDistancePct) &&
+    withinMetricTolerance(fourHourTrendSpreadPct, expectedFourHourTrendSpreadPct) &&
+    withinMetricTolerance(atrPct, expectedAtrPct) &&
+    withinRoundedCentTolerance(fourHourClose, history?.lastCompletedFourHourClose);
   const requiredChecks = ["dailyTrend", "fourHourTrend", "positiveLongTrendSlope", "entryTrigger", "liquidity", "volatility"];
   return validPaperQuote(m, now) &&
     hasValidatedMtfEntryHistory(m) &&
     signal?.strategy === "EDGE_MTF_DONCHIAN_ENSEMBLE_V1" &&
     signal?.status === "BUY_CANDIDATE_PAPER_ONLY" &&
+    signal?.marketRegime === "BULLISH" &&
     signal?.execution?.orderIntent === "NONE" &&
     signal?.execution?.paperOnly === true &&
+    signal?.execution?.requiresNextExecutableQuote === true &&
     signal?.execution?.liveTradingEnabled === false &&
+    signal?.risk?.stopReference === "actual_next_executable_fill_minus_2.5_ATR" &&
+    signal?.risk?.trailingStop === "highest_completed_4h_close_since_entry_minus_3_ATR" &&
+    signal?.risk?.maximumHoldingDays === MTF_PAPER_CONFIG.maxHoldingDays &&
+    signal?.risk?.maximumNotionalAllocationPct === MTF_PAPER_CONFIG.maxAllocationPct &&
+    signal?.risk?.riskBudgetPct === MTF_PAPER_CONFIG.riskBudgetPct &&
     requiredChecks.every(key => checks?.[key] === true) &&
-    (checks?.breakoutVotes === true || checks?.pullbackReclaim === true) &&
+    triggerEvidenceValid &&
+    indicatorEvidenceValid &&
     ["DONCHIAN_BREAKOUT", "PULLBACK_RECLAIM"].includes(entryModel) &&
+    signal?.triggerModel === entryModel &&
     validTimestamp(signal?.signalAt) &&
     quote &&
     Number.isFinite(atr) && atr > 0 &&
@@ -398,7 +467,6 @@ function isMtfEntryCandidate(m, now) {
     Number.isFinite(signalAt) && Number.isFinite(scanAt) &&
     ageAfterSignalClose >= 0 && ageAfterSignalClose <= MAX_SIGNAL_AGE_AFTER_CLOSE_MS;
 }
-
 function rankMtfEntryCandidate(m, account, now) {
   const equity = Math.max(0, Number.isFinite(account.equityAud) ? account.equityAud : account.cashAud);
   const dailyLoss = Math.max(0, Number.isFinite(account.dailyLossAud) ? account.dailyLossAud : 0);
@@ -477,7 +545,7 @@ function rankMtfEntryCandidate(m, account, now) {
     riskBudgetUsePct: round(riskBudgetAud) > 0 ? round(round(estimatedNetStopLossAud) / round(riskBudgetAud) * 100) : 0,
     spreadBps: round(m.quote.spreadBps), costDragBps: round(costDragBps),
     breakoutVotes, signalAgeMinutes: round(signalAgeMinutes),
-    longTrendSlopePct: Number.isFinite(m.signal.indicators?.longTrendSlopePct) ? m.signal.indicators.longTrendSlopePct : 0,
+    longTrendSlopePct: m.signal.indicators.longTrendSlopePct,
     status, reason
   };
 }
