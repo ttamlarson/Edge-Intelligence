@@ -11,7 +11,7 @@ function validCandidate() {
   const bid = 100, ask = 100.1;
   return {
     coin: "BTC", pair: "BTC/AUD",
-    quote: { pair: "BTC/AUD", bid, ask, last: 100050, spreadBps: (ask - bid) / ((ask + bid) / 2) * 10000, retrievedAt: openedAt },
+    quote: { pair: "BTC/AUD", bid, ask, last: 100.05, spreadBps: (ask - bid) / ((ask + bid) / 2) * 10000, retrievedAt: openedAt },
     history: {
       historyIntegrityStatus: "VALIDATED",
       dailyCandles: 122, fourHourCandles: 420,
@@ -35,7 +35,7 @@ function validCandidate() {
         fourHourActualCandles: 420, spreadBps: 0.1 / 100.05 * 10000
       },
       risk: {
-        initialStopDistance: 2500, stopReference: "actual_next_executable_fill_minus_2.5_ATR",
+        initialStopDistance: 2.5, stopReference: "actual_next_executable_fill_minus_2.5_ATR",
         trailingStop: "highest_completed_4h_close_since_entry_minus_3_ATR",
         maximumHoldingDays: 30, maximumNotionalAllocationPct: 25, riskBudgetPct: 0.5
       },
