@@ -310,7 +310,7 @@ test("existing paper positions remain stop-managed while historical candles are 
    triggerModel:"DONCHIAN_BREAKOUT",marketRegime:"BULLISH",
    indicators:{
     dailyClose:100000,dailyEma100:99000,dailyTrendDistancePct:(100000/99000-1)*100,
-    fourHourClose:100000,fourHourEma50:100100,fourHourEma200:100000,fourHourTrendSpreadPct:0.1,
+    fourHourClose:100000,fourHourEma20:100000,fourHourEma50:100100,fourHourEma200:100000,fourHourTrendSpreadPct:0.1,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
     fourHourActualCandles:420,spreadBps:10
    },
