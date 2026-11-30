@@ -386,3 +386,11 @@
 - [x] BTC/AUD and ETH/AUD history batches completed with zero partial records and zero pending windows; signal windows contain 240 actual validated four-hour candles (BTC contiguous; ETH one independently reconciled zero-trade interval).
 - [x] Paper account/status/history KV clocks converged on the same scan timestamp; ledger remains A$100 cash/equity, A$0 P&L, zero positions/trades, paper-only true and live trading false.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains pending an authenticated owner browser session.
+
+
+## 2026-11-30 MTF signal/quote spread consistency
+
+- [ ] A candidate whose signal spread is lower than the validated executable bid/ask spread is rejected before ranking or paper entry.
+- [ ] A candidate whose signal spread is higher than the validated executable bid/ask spread is rejected before ranking or paper entry, even when both values are below 50 bps.
+- [ ] A candidate whose signal spread matches the validated bid/ask quote remains eligible when all existing gates pass.
+- [ ] Existing spread ceiling, fee/slippage, sizing, stop, daily-loss and paper-only controls remain unchanged.

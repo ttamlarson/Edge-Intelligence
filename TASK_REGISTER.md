@@ -898,3 +898,12 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] KV account/status/history clocks matched; paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, zero open positions and zero closed trades. Paper-only true, live trading false.
 - [x] Current entry blockers remain bearish multi-timeframe structure: both markets fail daily trend, four-hour trend and positive long-term slope; BTC additionally fails entry trigger. No threshold relaxation.
 - [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still awaits an authenticated owner session.
+
+
+## 2026-11-30 — MTF signal/quote spread evidence reconciliation
+
+- Found that the paper-entry boundary independently validated the executable quote spread and separately checked the signal's spread against the 50 bps ceiling, but did not require the two values to describe the same quote snapshot.
+- Added a strict numeric reconciliation between `signal.indicators.spreadBps` and the validated `quote.spreadBps` before a candidate can be ranked or entered. The quote remains authoritative for execution costs and ranking; mismatched metadata fails closed.
+- Updated the spread-changing MTF and AI-review simulation fixtures to keep signal evidence aligned with each synthetic executable quote. Added regressions for both understated and overstated signal spreads and retained a valid matching-spread candidate.
+- No market threshold, fee/slippage, allocation, risk budget, stop, loss limit, provider permission, or paper/live safety flag changed.
+- CI, merge, Worker/Pages deployment and production runtime verification are pending.

@@ -481,6 +481,7 @@ function isMtfEntryCandidate(m, now) {
     atrPct >= 0.2 && atrPct <= 12 &&
     Number.isFinite(signalSpreadBps) && signalSpreadBps >= 0 &&
     signalSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps &&
+    withinMetricTolerance(signalSpreadBps, m?.quote?.spreadBps) &&
     Number.isSafeInteger(fourHourActualCandles) &&
     fourHourActualCandles >= 210 &&
     fourHourActualCandles === history?.indicatorFourHourCandles &&

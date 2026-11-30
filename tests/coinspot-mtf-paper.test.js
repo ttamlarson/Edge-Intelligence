@@ -212,8 +212,41 @@ function setSpread(market, spreadBps) {
  market.quote.ask=ask;
  market.quote.last=(bid+ask)/2;
  market.quote.spreadBps=(ask-bid)/((ask+bid)/2)*10000;
+ market.signal.indicators.spreadBps=market.quote.spreadBps;
  return market;
 }
+
+test("paper entry requires signal spread evidence to match the executable bid/ask quote", () => {
+ const understated = candidate();
+ understated.signal.indicators.spreadBps = 0.01;
+ const understatedResult = processMtfPaperAccount(createMtfPaperAccount(now), {
+  markets:[understated], now
+ });
+ assert.equal(understatedResult.openPosition, null);
+ assert.equal(understatedResult.cashAud, 100);
+ assert.deepEqual(understatedResult.lastProcessed, {});
+ assert.deepEqual(understatedResult.lastCandidateRanking, []);
+ assert.equal(understatedResult.paperOnly, true);
+ assert.equal(understatedResult.liveTradingEnabled, false);
+
+ const overstated = candidate();
+ overstated.signal.indicators.spreadBps = 49;
+ const overstatedResult = processMtfPaperAccount(createMtfPaperAccount(now), {
+  markets:[overstated], now
+ });
+ assert.equal(overstatedResult.openPosition, null);
+ assert.equal(overstatedResult.cashAud, 100);
+ assert.deepEqual(overstatedResult.lastProcessed, {});
+ assert.deepEqual(overstatedResult.lastCandidateRanking, []);
+
+ const consistent = processMtfPaperAccount(createMtfPaperAccount(now), {
+  markets:[candidate()], now
+ });
+ assert.ok(consistent.openPosition);
+ assert.equal(consistent.openPosition.coin, "BTC");
+ assert.equal(consistent.paperOnly, true);
+ assert.equal(consistent.liveTradingEnabled, false);
+});
 
 test("risk-aware MTF ranking prefers lower executable spread and persists the entry evidence",()=>{
  const wide=setSpread(candidate("ETH"),40);
