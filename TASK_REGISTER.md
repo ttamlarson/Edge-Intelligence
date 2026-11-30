@@ -841,3 +841,12 @@ Updated after local implementation and automated verification on `edge-productio
 - Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 fees, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
 - Paper-only remains true, live trading disabled, CoinSpot credentials read-only. No real orders, cancellations, withdrawals or transfers submitted; no live-safety flags changed.
 - Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because no owner browser session was available.
+
+## 2026-11-30 — MTF entry-trigger evidence cross-check hardening
+
+- Added explicit prior four-hour EMA200, prior candle timestamp/close/EMA20, current candle open, and 20/55/100 Donchian prior highs to the signal evidence packet.
+- The strategy computes breakout and reclaim booleans from the same rounded values it publishes, avoiding hidden-precision disagreements at the paper boundary.
+- The paper engine now independently reconstructs the EMA200 slope, Donchian breakout vote count, and complete adjacent-candle EMA20 reclaim before candidate ranking. Missing, coercible, reordered, stale/non-adjacent or contradictory evidence is rejected.
+- Added regression cases for contradictory EMA200 slope, missing/reordered/malformed Donchian levels, mismatched vote counts, non-adjacent previous candles, and false pullback-reclaim evidence; retained valid Donchian and pullback paper-entry coverage.
+- No entry threshold, spread/volatility gate, fee, slippage, allocation, risk budget, stop, loss limit, ledger schema, live-trading flag or CoinSpot credential scope was changed.
+- Work is isolated on `edge-production-remediation-mtf-entry-evidence-20261130-run11`; production remains on the previously verified Worker until the PR passes CI and is merged.
