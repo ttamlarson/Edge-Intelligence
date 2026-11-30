@@ -783,3 +783,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Preserved only the explicitly unversioned legacy calibration compatibility path; versioned records missing current provenance are excluded.
 - Added regression tests for timezone-naive/date-only/invalid offset timestamps, UTC normalization, missing source metadata version, non-canonical retrieval time and retrieval after AI request.
 - All outcomes remain historical research diagnostics; no AI calibration, profitability, provider licensing or live execution claim is inferred.
+
+## 2026-11-30 — Require authenticated, reconciled CoinSpot provider-probe cache evidence
+
+- Hardened `coinSpotMtfProviderProbeRequired`: a recent KV timestamp alone no longer keeps a cached provider probe fresh. The cache must report authenticated read-only status, its canonical `checkedAt` must match `lastProviderProbeAt`, and it must contain exactly one correctly paired BTC/AUD and ETH/AUD result for that probe date.
+- Recompute the full-day/sub-day epoch-ms reconciliation from raw probe evidence and require the persisted validation record to match: two canonical 12-hour windows, full-day and partition trade counts equal, zero out-of-range trades, all three timestamp-format variants present exactly once, and the epoch-ms summary matching its raw variant.
+- Invalid, unauthenticated, stale-clock, mismatched-pair, incomplete or unreconciled cached evidence now forces an early read-only provider refresh; no signal thresholds, history acceptance rules, fee/slippage assumptions, position sizing, stops, loss limits or live-trading safety flags are weakened.
+- Added regression coverage for a valid fresh probe, the 24-hour refresh boundary, failed authentication, mismatched `checkedAt`, incorrect pair identity, inconsistent recorded partition totals and mutated raw epoch-ms counts.
+- [ ] Run full GitHub CI and verify production Worker/Pages deployment and post-deployment MTF runtime before treating this remediation as complete.
