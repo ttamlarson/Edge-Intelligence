@@ -197,6 +197,7 @@ The CoinSpot AUD MTF breakout candidate is now connected to a separate automated
 - Current BTC/AUD and ETH/AUD quotes are fetched even while historical candles are warming, so existing paper positions remain marked and stop-managed. New positions are marked to the current bid after modeled slippage and fees immediately on entry.
 - A private Durable Object lease serializes the full MTF history-sync and paper-ledger operation across scheduled and manual requests. Its 20-minute expiry exceeds the bounded four-day backfill retry envelope; overlapping scheduled scans skip cleanly and duplicate manual writes return HTTP 409 without changing state.
 - The engine remains restricted to BTC/AUD and ETH/AUD, AUD 100 simulated capital, one open position, 0.5% risk per trade, 25% allocation and AUD 3 daily loss. It never submits CoinSpot orders; `liveTradingEnabled` remains false.
+- CI traverses the complete static import/re-export graph rooted at `index.js`, including the Durable Object export, and rejects transitive imports of the isolated live-order modules or CoinSpot order, cancellation, withdrawal and transfer endpoints. This guards the actual Worker module boundary rather than checking only direct imports.
 
 
 ### CoinSpot MTF production runtime safeguards
