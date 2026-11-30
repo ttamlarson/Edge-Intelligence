@@ -1624,7 +1624,8 @@ test("CoinSpot MTF scheduled telemetry exposes deterministic gate and history bl
  console.log=(...args)=>messages.push(args.join(" "));
  let pending;
  try{
-  await worker.scheduled({scheduledTime:Date.parse(targetDate+"T00:15:00.000Z")},{
+  const scheduledFor=targetDate+"T00:15:37.000Z";
+  await worker.scheduled({scheduledTime:Date.parse(scheduledFor)},{
    EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-readonly-key",COINSPOT_READONLY_SECRET:"test-readonly-secret"
   },{waitUntil:promise=>{pending=promise;}});
   assert.ok(pending instanceof Promise);
@@ -1632,6 +1633,7 @@ test("CoinSpot MTF scheduled telemetry exposes deterministic gate and history bl
   const line=messages.find(message=>message.includes('"event":"COINSPOT_MTF_SCAN"'));
   assert.ok(line);
   const summary=JSON.parse(line);
+  assert.equal(summary.scheduledFor,scheduledFor,"successful scan telemetry must retain the authoritative UTC cron cursor separately from scan time");
   const btc=summary.markets.find(market=>market.pair==="BTC/AUD");
   assert.equal(btc.signalStatus,"NO_TRADE");
   assert.ok(btc.failedChecks.includes("dailyTrend"));

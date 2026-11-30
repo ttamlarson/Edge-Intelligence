@@ -2992,6 +2992,7 @@ export default {
       const scan = runCoinSpotMtfPaper(env).then(snapshot => {
         console.log(JSON.stringify({
           event: "COINSPOT_MTF_SCAN",
+          scheduledFor: new Date(_event.scheduledTime).toISOString(),
           scannedAt: snapshot.lastScanAt,
           status: snapshot.status,
           strategyStatus: snapshot.strategyStatus,
