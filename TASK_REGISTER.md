@@ -815,3 +815,29 @@ Updated after local implementation and automated verification on `edge-productio
 - Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open or closed trades, and complete A$0 fee evidence. Performance remains `INSUFFICIENT_SAMPLE`.
 - Paper-only is true; live trading remains disabled; CoinSpot credentials remain read-only. No real orders, cancellations, withdrawals or transfers were submitted and no live-trading safety flags were changed.
 - Outstanding: next authenticated provider revalidation; separate walk-forward research; owner-authenticated Cloudflare Access browser-session smoke test.
+
+
+## 2026-11-30 — MTF candidate evidence hardening (PR #167)
+
+- Merged commit: `8cf2710bef271893063bf820c6d0163ce4724fda`.
+- `coinspot-mtf-paper.js` now fails closed unless a paper-entry candidate carries strict numeric and internally consistent evidence for daily trend distance, four-hour EMA spread, long-term slope, ATR percentage, signal spread, actual indicator-candle count, and the completed signal close.
+- Cross-checks reported trend percentages against their underlying close/EMA values; checks the bullish regime, Donchian/pullback trigger model, breakout-vote count, EMA20 reclaim condition, next-executable-quote requirement, and declared stop/allocation/risk metadata.
+- Enforces the strategy's existing ATR-volatility range (0.2%–12%) at the paper-entry boundary. No strategy thresholds were loosened.
+- Removed the ranking fallback that previously substituted zero when long-term slope evidence was invalid.
+- Added regression coverage for coercible, missing, negative and internally inconsistent indicators; contradictory trigger/regime/risk metadata; volatility bounds; cent-rounded signal prices; and valid Donchian/pullback paths. Updated runtime, monotonic-signal and simulation fixtures to provide complete evidence.
+- PR CI run #1932 passed: 500 tests, zero failures. The Worker deployment workflow also completed validation and uploaded the production version.
+
+### Production verification
+
+- Cloudflare Worker v224, version `09591275-56c9-42c2-b1b8-b5bfc45da6a2`, deployment `35c2044b-9727-4998-9cf4-6c4b2db7aaf8`, production allocation 100%.
+- Cloudflare Pages production deployment `8e60e6c5-dc62-4da8-9a8c-50f494245ed4` succeeded for main commit `8cf2710bef271893063bf820c6d0163ce4724fda`.
+- Actual scheduled Worker v224 MTF scan at `2026-11-30T03:15:37.200Z`: successful; wall time 2,992 ms; CPU 43 ms; 2 of 36 history requests; no error; Durable Object paper-sync acquire/release both HTTP 200.
+- Account, status and history KV timestamps all reconciled to `2026-11-30T03:15:37.200Z`; consistency `CONSISTENT_IN_MEMORY_SNAPSHOT`.
+- Current-day retrieval completed for both pairs: BTC/AUD 192 trades and ETH/AUD 48 trades; zero partial records, zero pending windows. Authenticated provider probe remains `AUTHENTICATED`; prior full-day/partition reconciliation remains BTC 858/858 and ETH 172/172, with zero out-of-range trades.
+- Retained history: 126 daily candles and 720 stored four-hour slots per pair. Validated four-hour candles: BTC 715, ETH 718. Both signal windows contain 240 actual candles; BTC contiguous, ETH has one independently confirmed zero-trade interval. No synthetic candles; zero unverified history days.
+- BTC/AUD remains `NO_TRADE`: spread 25.38 bps (passes 50 bps); daily trend, four-hour trend, positive long-term slope and entry trigger fail.
+- ETH/AUD remains `NO_TRADE`: spread 64.85 bps (fails 50 bps); daily trend, four-hour trend, positive long-term slope, entry trigger and liquidity fail.
+- AI review remains `NOT_REQUIRED`; no deterministic candidate qualified.
+- Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 fees, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
+- Paper-only remains true, live trading disabled, CoinSpot credentials read-only. No real orders, cancellations, withdrawals or transfers submitted; no live-safety flags changed.
+- Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because no owner browser session was available.
