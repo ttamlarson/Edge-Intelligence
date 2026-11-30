@@ -991,7 +991,7 @@ Updated after local implementation and automated verification on `edge-productio
 ## 2026-11-30 — Fail closed on missing or malformed CoinSpot MTF cron timestamps
 
 - The scheduler previously fell back to the current wall-clock minute when `ScheduledEvent.scheduledTime` was absent or non-numeric. That fallback could start a CoinSpot history scan in an unintended slot and undermine the explicit :00 reservation/subrequest isolation.
-- Require the Cloudflare event timestamp to be a positive safe-integer millisecond value aligned exactly to a UTC minute. Missing, string-valued, non-finite, fractional, out-of-range and second-offset timestamps are ignored; no wall-clock fallback remains.
-- Add a deterministic regression that fixes the wall clock to an eligible :05 minute and proves an event without `scheduledTime` still fails closed, plus malformed timestamp boundary cases.
+- Require the Cloudflare event timestamp to be a positive safe-integer millisecond value and derive the schedule slot from its UTC minute. Seconds within that minute are valid: production telemetry records the scheduled event at :37 seconds after the minute boundary, so an exact-minute alignment check would incorrectly suppress every valid MTF slot. Missing, string-valued, non-finite, fractional and out-of-range timestamps remain rejected; no wall-clock fallback is used.
+- Add a deterministic regression that fixes the wall clock to an eligible :05 minute and proves an event without `scheduledTime` still fails closed, covers malformed timestamp boundaries, and accepts a real event timestamp with seconds inside an eligible slot.
 - Paper-only scope and all live-trading safety flags, read-only CoinSpot credentials, entry thresholds, fees, slippage, sizing, stops and daily-loss limits remain unchanged. No exchange order, cancellation, withdrawal or transfer path is added.
 - CI and production deployment verification pending.
