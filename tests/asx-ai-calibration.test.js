@@ -122,6 +122,7 @@ test("AI calibration separates review-policy versions even when the provider mod
       timeframe: "1d",
       adjustment: "raw",
       dataClass: "historical_market_data_not_realtime",
+      fingerprintScope: "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA",
       providerRowsForSymbol: 55
     });
     return row;
