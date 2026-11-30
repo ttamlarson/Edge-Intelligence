@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { __test } from "../index.js";
+import worker, { __test } from "../index.js";
 
 const configuredEnv = {
   EDGE_KV: {},
@@ -150,4 +150,61 @@ test("CoinSpot MTF operational documentation matches the eleven deployed five-mi
   assert.match(checklist, /follow-on backfill to two requests/);
   assert.doesNotMatch(readme, /15-request cap|15-request budget|worst-case 120 history requests|up to 30 CoinSpot history subrequests/);
   assert.doesNotMatch(checklist, /15-request per-market\/day safety budget|maximum history request budget of 30|15 requests per AUD market/);
+});
+
+
+test("top-of-hour reserved MTF slot emits telemetry and still dispatches the other scheduled paper engine", async () => {
+  const reads = [];
+  const writes = [];
+  const fetchUrls = [];
+  const env = {
+    EDGE_KV: {
+      get: async key => {
+        reads.push(key);
+        return null;
+      },
+      put: async (key, value) => {
+        writes.push({ key, snapshot: JSON.parse(value) });
+      }
+    },
+    COINSPOT_READONLY_KEY: "test-readonly-key",
+    COINSPOT_READONLY_SECRET: "test-readonly-secret"
+  };
+  const originalFetch = globalThis.fetch;
+  const originalLog = console.log;
+  const events = [];
+  globalThis.fetch = async url => {
+    fetchUrls.push(String(url));
+    return new Response("provider unavailable", { status: 503 });
+  };
+  console.log = (...args) => events.push(args.join(" "));
+  const pending = [];
+  const ctx = { waitUntil: promise => pending.push(promise) };
+
+  try {
+    const scheduledFor = "2026-11-30T15:00:37.000Z";
+    await worker.scheduled({ scheduledTime: Date.parse(scheduledFor) }, env, ctx);
+
+    assert.equal(pending.length, 1, "the reserved minute must dispatch the hourly crypto paper scanner");
+    assert.equal(events.length, 1, "the reserved minute must emit one explicit reservation event");
+    const reserved = JSON.parse(events[0]);
+    assert.equal(reserved.event, "COINSPOT_MTF_SCAN_RESERVED");
+    assert.equal(reserved.scheduledFor, scheduledFor);
+    assert.equal(reserved.reason, "UTC_MINUTE_ZERO_RESERVED_FOR_OTHER_SCHEDULED_ENGINES");
+    assert.equal(reserved.paperOnly, true);
+    assert.equal(reserved.liveTradingEnabled, false);
+
+    await Promise.all(pending);
+
+    assert.deepEqual(reads, ["crypto-auto-paper-global-v1"], "the CoinSpot MTF ledger must not be read in its reserved slot");
+    assert.deepEqual(writes.map(item => item.key), ["crypto-auto-paper-global-v1"]);
+    assert.ok(fetchUrls.length > 0, "the other scheduled paper engine must perform its bounded public-data scan");
+    assert.ok(fetchUrls.every(url => url.includes("binance") && !url.includes("coinspot")));
+    assert.equal(writes[0].snapshot.paperOnly, true);
+    assert.equal(writes[0].snapshot.liveTradingEnabled, false);
+    assert.equal(writes[0].snapshot.marketDataStatus, "ALL_PROVIDERS_UNAVAILABLE");
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.log = originalLog;
+  }
 });
