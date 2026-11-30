@@ -1962,6 +1962,48 @@ function hasValidCoinSpotStoredOhlcv(candle) {
   return true;
 }
 
+function coinSpotDailyFourHourAggregateMatches(dailyCandle, fourHourCandles) {
+  if (!dailyCandle || !Array.isArray(fourHourCandles) || fourHourCandles.length === 0 ||
+      !fourHourCandles.every(hasValidCoinSpotStoredOhlcv)) return false;
+  const bars = fourHourCandles.slice().sort((a, b) =>
+    Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const tradeCount = bars.reduce((sum, candle) => sum + candle.tradeCount, 0);
+  if (!Number.isSafeInteger(tradeCount) || tradeCount !== dailyCandle.tradeCount) return false;
+
+  const aggregate = {
+    open: bars[0].open,
+    high: Math.max(...bars.map(candle => candle.high)),
+    low: Math.min(...bars.map(candle => candle.low)),
+    close: bars.at(-1).close,
+    volume: bars.reduce((sum, candle) => sum + candle.volume, 0)
+  };
+  const priceMatches = (actual, expected) =>
+    typeof actual === "number" && Number.isFinite(actual) &&
+    Math.abs(actual - expected) <= Math.max(1e-8, Math.abs(expected) * 1e-10);
+  for (const field of ["open", "high", "low", "close"]) {
+    if (!priceMatches(dailyCandle[field], aggregate[field])) return false;
+  }
+  const volumeTolerance = Math.max(1e-10, Math.abs(dailyCandle.volume) * 1e-10);
+  if (!Number.isFinite(aggregate.volume) ||
+      Math.abs(dailyCandle.volume - aggregate.volume) > volumeTolerance) return false;
+
+  // Older fixtures and legacy candles may omit quote volume on both timeframes.
+  // If either timeframe supplies it, require complete and matching evidence.
+  const hasQuoteVolumeEvidence = dailyCandle.quoteVolumeAud !== undefined ||
+    bars.some(candle => candle.quoteVolumeAud !== undefined);
+  if (hasQuoteVolumeEvidence) {
+    if (typeof dailyCandle.quoteVolumeAud !== "number" ||
+        !Number.isFinite(dailyCandle.quoteVolumeAud) || dailyCandle.quoteVolumeAud <= 0 ||
+        !bars.every(candle => typeof candle.quoteVolumeAud === "number" &&
+          Number.isFinite(candle.quoteVolumeAud) && candle.quoteVolumeAud > 0)) return false;
+    const quoteVolumeAud = bars.reduce((sum, candle) => sum + candle.quoteVolumeAud, 0);
+    const quoteTolerance = Math.max(1e-6, Math.abs(dailyCandle.quoteVolumeAud) * 1e-10);
+    if (!Number.isFinite(quoteVolumeAud) ||
+        Math.abs(dailyCandle.quoteVolumeAud - quoteVolumeAud) > quoteTolerance) return false;
+  }
+  return true;
+}
+
 function validateCoinSpotMtfMarketHistory(history = {}) {
   const storedDaily = Array.isArray(history.dailyCandles) ? history.dailyCandles : [];
   const storedFourHour = Array.isArray(history.fourHourCandles) ? history.fourHourCandles : [];
@@ -2084,6 +2126,35 @@ function validateCoinSpotMtfMarketHistory(history = {}) {
     validatedFourHour.push(...group.candles);
   }
 
+  // Trade-count reconciliation proves that missing four-hour buckets had no
+  // trades, but it does not prove the retained daily OHLCV agrees with the
+  // underlying four-hour bars. Reconcile every day validated on both
+  // timeframes before either candle set can reach strategy calculations.
+  const validatedDailyByDay = new Map(validatedDaily.map(candle =>
+    [candle.timestamp.slice(0, 10), candle]));
+  const validatedFourHourByDay = new Map();
+  for (const candle of validatedFourHour) {
+    const day = candle.timestamp.slice(0, 10);
+    const group = validatedFourHourByDay.get(day) || [];
+    group.push(candle);
+    validatedFourHourByDay.set(day, group);
+  }
+  const crossTimeframeMismatchDays = [];
+  for (const [day, candles] of validatedFourHourByDay) {
+    const dailyCandle = validatedDailyByDay.get(day);
+    if (!dailyCandle) continue;
+    if (!coinSpotDailyFourHourAggregateMatches(dailyCandle, candles)) {
+      crossTimeframeMismatchDays.push(day);
+      unverifiedDaily.add(day);
+      unverifiedFourHour.add(day);
+    }
+  }
+  const crossTimeframeMismatchSet = new Set(crossTimeframeMismatchDays);
+  const reconciledDaily = validatedDaily.filter(candle =>
+    !crossTimeframeMismatchSet.has(candle.timestamp.slice(0, 10)));
+  const reconciledFourHour = validatedFourHour.filter(candle =>
+    !crossTimeframeMismatchSet.has(candle.timestamp.slice(0, 10)));
+
   const unverifiedDailyDays = unverifiedDaily.size;
   const unverifiedFourHourDays = unverifiedFourHour.size;
   const status = invalidTrackedDateCount > 0
@@ -2095,8 +2166,10 @@ function validateCoinSpotMtfMarketHistory(history = {}) {
         : "BACKFILLING_NO_TRACKED_DAYS";
   const reason = invalidTrackedDateCount > 0
     ? "INVALID_TRADE_COUNT_LEDGER_ENTRIES"
-    : unverifiedDailyDays > 0 || unverifiedFourHourDays > 0
-      ? "CACHED_CANDLES_NOT_RECONCILED_TO_COMPLETED_ORDER_DATE_COUNTS"
+    : crossTimeframeMismatchDays.length > 0
+      ? "DAILY_FOUR_HOUR_AGGREGATE_MISMATCH"
+      : unverifiedDailyDays > 0 || unverifiedFourHourDays > 0
+        ? "CACHED_CANDLES_NOT_RECONCILED_TO_COMPLETED_ORDER_DATE_COUNTS"
       : retentionBoundaryExcludedFourHourDays.size > 0
         ? "RETAINED_CANDLES_VALIDATED; LEADING_FOUR_HOUR_RETENTION_DATES_EXCLUDED"
         : trackedCounts.size > 0
@@ -2104,14 +2177,15 @@ function validateCoinSpotMtfMarketHistory(history = {}) {
           : "NO_COMPLETED_ORDER_DATES_TRACKED_YET";
 
   return {
-    dailyCandles: validatedDaily.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
-    fourHourCandles: validatedFourHour.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
+    dailyCandles: reconciledDaily.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
+    fourHourCandles: reconciledFourHour.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
     hasDateLedger: true,
     trackedHistoryDays: trackedCounts.size,
-    validatedDailyDays: new Set(validatedDaily.map(candle => candle.timestamp.slice(0, 10))).size,
-    validatedFourHourDays: new Set(validatedFourHour.map(candle => candle.timestamp.slice(0, 10))).size,
+    validatedDailyDays: new Set(reconciledDaily.map(candle => candle.timestamp.slice(0, 10))).size,
+    validatedFourHourDays: new Set(reconciledFourHour.map(candle => candle.timestamp.slice(0, 10))).size,
     unverifiedDailyDays,
     unverifiedFourHourDays,
+    crossTimeframeMismatchDays: crossTimeframeMismatchDays.sort(),
     retentionBoundaryExcludedFourHourDays: [...retentionBoundaryExcludedFourHourDays].sort(),
     invalidTrackedDateCount,
     status,
