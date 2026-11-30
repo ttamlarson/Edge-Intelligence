@@ -315,3 +315,10 @@ The Durable Object now exposes only the internal global paper-sync lease used to
 ## CoinSpot MTF performance-reporting integrity
 
 The derived MTF performance calculator requires finite, non-negative numeric entry and exit fee evidence before a retained close contributes to trade statistics, fee totals or rolling P&L. Malformed fee fields are excluded rather than silently treated as zero-cost fills; the API exposes the excluded-record count and marks the sample incomplete. Future-dated closes are excluded from the requested as-of window separately. The authoritative Worker route validates the persisted paper ledger before calculating performance. This is reporting hardening only: it does not change the strategy, ledger, simulated fills, fees, slippage, position sizing, stops, loss limits or live-trading safety flags.
+
+
+## Research provenance and timestamp requirements (2026-11-30)
+
+ASX walk-forward research accepts only explicit ISO-8601 timestamps with a known timezone (Z or a valid numeric offset). Date-only values, timezone-naive local timestamps, invalid calendar dates, unknown -00:00 offsets and offsets beyond ±14:00 are rejected before Sydney-session chronology is evaluated. Accepted offsets are normalized to UTC.
+
+Current/versioned ASX AI calibration records must include the complete version-1 DataCedar provenance packet, canonical UTC observed/retrieved/request/review timestamps, and monotonic retrieval → request → review chronology. Legacy unversioned records retain a compatibility path but must not be interpreted as current-policy evidence. Calibration remains descriptive chronological outcome diagnostics; it does not train or calibrate a model and cannot establish profitability.
