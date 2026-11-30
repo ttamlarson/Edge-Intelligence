@@ -1020,7 +1020,6 @@ test("CoinSpot MTF identifies a verified zero-trade interval without fabricating
   multipleGaps.markets.ETH.fourHourCandles=multiplegapsBars(multipleGaps.markets.ETH.fourHourCandles);
   multipleGaps.markets.ETH.dailyCandles.find(c=>c.timestamp==="2026-11-22T00:00:00.000Z").tradeCount=126;
   multipleGaps.markets.ETH.tradesFetchedByDate["2026-11-22"]=126;
-  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify(multipleGaps));
   const multiGapHistory=multipleGaps.markets.ETH;
   const multiGapDayBars=multiGapHistory.fourHourCandles
    .filter(candle=>candle.timestamp.startsWith("2026-11-22"))
@@ -1031,6 +1030,7 @@ test("CoinSpot MTF identifies a verified zero-trade interval without fabricating
   multiGapDaily.low=Math.min(...multiGapDayBars.map(candle=>candle.low));
   multiGapDaily.close=multiGapDayBars.at(-1).close;
   multiGapDaily.volume=multiGapDayBars.reduce((sum,candle)=>sum+candle.volume,0);
+  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify(multipleGaps));
   const multiGapResult=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},now);
   const multiGapEth=multiGapResult.markets.find(m=>m.coin==="ETH");
   assert.equal(multiGapEth.history.fourHourGapDiagnostics.length,2);
