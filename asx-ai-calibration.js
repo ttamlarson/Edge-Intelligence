@@ -19,6 +19,39 @@ function wilsonInterval(successes, sampleCount) {
   };
 }
 
+function isCanonicalUtcTimestamp(value) {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}
+
+function hasValidVersionedSourceMetadata(provenance, review) {
+  if (provenance?.sourceMetadataVersion !== 1) return false;
+  let sourceUrl;
+  try { sourceUrl = provenance.sourceUrl ? new URL(provenance.sourceUrl) : null; } catch { sourceUrl = null; }
+  const retrievedAt = Date.parse(provenance.retrievedAt || "");
+  const observedAt = Date.parse(provenance.observedAt || "");
+  const requestStartedAt = Date.parse(review.requestStartedAt || "");
+  const reviewedAt = Date.parse(review.reviewedAt || "");
+  return sourceUrl?.protocol === "https:" &&
+    ["datacedar.com", "www.datacedar.com"].includes(sourceUrl.hostname) &&
+    !sourceUrl.username && !sourceUrl.password && !sourceUrl.search && !sourceUrl.hash &&
+    isCanonicalUtcTimestamp(provenance.retrievedAt) &&
+    isCanonicalUtcTimestamp(provenance.observedAt) &&
+    isCanonicalUtcTimestamp(review.requestStartedAt) &&
+    isCanonicalUtcTimestamp(review.reviewedAt) &&
+    retrievedAt >= observedAt && retrievedAt <= requestStartedAt &&
+    requestStartedAt <= reviewedAt &&
+    provenance.exchange === "ASX" && provenance.timeframe === "1d" &&
+    provenance.adjustment === "raw" &&
+    provenance.dataClass === "historical_market_data_not_realtime" &&
+    provenance.fingerprintScope === "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA" &&
+    Number.isInteger(provenance.providerRowsForSymbol) &&
+    Number.isInteger(provenance.barsProvided) &&
+    provenance.providerRowsForSymbol >= provenance.barsProvided;
+}
+
 function confidenceBandDiagnostics(rows) {
   const bands = [
     { label: "75–79", lower: 75, upper: 80 },
@@ -122,19 +155,15 @@ export function calculateAsxAiCalibration(closedTrades, {
     const policyVersion = typeof review.reviewPolicyVersion === "string" && review.reviewPolicyVersion.trim() && review.reviewPolicyVersion.length <= 80
       ? review.reviewPolicyVersion
       : "LEGACY_UNVERSIONED";
-    let sourceUrl = null;
-    try { sourceUrl = provenance?.sourceUrl ? new URL(provenance.sourceUrl) : null; } catch { sourceUrl = null; }
-    const sourceMetadataValid = provenance?.sourceMetadataVersion === undefined ||
-      (provenance.sourceMetadataVersion === 1 &&
-        sourceUrl?.protocol === "https:" &&
-        ["datacedar.com", "www.datacedar.com"].includes(sourceUrl.hostname) &&
-        Number.isFinite(Date.parse(provenance.retrievedAt || "")) &&
-        Date.parse(provenance.retrievedAt) >= Date.parse(provenance.observedAt || "") &&
-        provenance.exchange === "ASX" && provenance.timeframe === "1d" &&
-        provenance.adjustment === "raw" &&
-        provenance.dataClass === "historical_market_data_not_realtime" &&
-        Number.isInteger(provenance.providerRowsForSymbol) &&
-        provenance.providerRowsForSymbol >= provenance.barsProvided);
+    const hasReviewPolicyVersion = typeof review.reviewPolicyVersion === "string" &&
+      review.reviewPolicyVersion.trim().length > 0;
+    // Current/versioned reviews must carry the complete provider provenance
+    // packet emitted by the advisor. Only genuinely legacy, unversioned records
+    // retain the earlier compatibility path.
+    const sourceMetadataValid = hasReviewPolicyVersion
+      ? hasValidVersionedSourceMetadata(provenance, review)
+      : provenance?.sourceMetadataVersion === undefined ||
+        hasValidVersionedSourceMetadata(provenance, review);
     const valid = review.status === "AI_APPROVED_PAPER_CANDIDATE" &&
       (review.reviewPolicyVersion === undefined ? sourceMetadataValid : review.reviewPolicyVersion === policyVersion && sourceMetadataValid) &&
       review.decision === "APPROVE" && typeof review.reviewId === "string" &&
