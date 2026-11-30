@@ -87,6 +87,55 @@ test("CoinSpot history revision guard rejects stale or malformed persisted KV sn
 });
 
 
+
+
+function createOpenMtfBtcPosition(openedAt) {
+ const openedMs=Date.parse(openedAt);
+ const signalAt=new Date(openedMs-4*60*60*1000).toISOString();
+ const previousFourHourAt=new Date(openedMs-8*60*60*1000).toISOString();
+ const previousDailyDate=new Date(openedMs-24*60*60*1000).toISOString().slice(0,10);
+ const breakoutLevels=[
+  {lookback:20,priorHigh:99000},
+  {lookback:55,priorHigh:98000},
+  {lookback:100,priorHigh:97000}
+ ];
+ return processMtfPaperAccount(createMtfPaperAccount(openedAt),{markets:[{
+  coin:"BTC",pair:"BTC/AUD",
+  history:{
+   historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
+   validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
+   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
+   entryEvidenceVersion:1,lastCompletedDailyAt:previousDailyDate+"T00:00:00.000Z",
+   lastCompletedDailyClose:100000,lastCompletedFourHourAt:signalAt,
+   lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
+   lastCompletedFourHourVolume:1,previousFourHourAt:previousFourHourAt,
+   previousFourHourClose:100000,breakoutPriorHighs:breakoutLevels
+  },
+  quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:openedAt},
+  signal:{
+   strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",
+   signalAt,entryModel:"DONCHIAN_BREAKOUT",triggerModel:"DONCHIAN_BREAKOUT",
+   marketRegime:"BULLISH",
+   indicators:{
+    dailyClose:100000,dailyEma100:99000,dailyTrendDistancePct:(100000/99000-1)*100,
+    fourHourOpen:99900,fourHourClose:100000,fourHourEma20:100000,
+    previousFourHourAt,previousFourHourClose:100000,previousFourHourEma20:99900,
+    fourHourEma50:100100,fourHourEma200:100000,fourHourEma200Prior:100000/1.0005,
+    fourHourTrendSpreadPct:0.1,longTrendSlopePct:0.05,atr20:1000,atrPct:1,
+    breakoutVotes:3,breakoutLevels,fourHourActualCandles:420,fourHourVolume:1,spreadBps:10
+   },
+   risk:{
+    initialStopDistance:2500,stopReference:"actual_next_executable_fill_minus_2.5_ATR",
+    trailingStop:"highest_completed_4h_close_since_entry_minus_3_ATR",
+    maximumHoldingDays:30,maximumNotionalAllocationPct:25,riskBudgetPct:0.5
+   },
+   checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,
+    breakoutVotes:true,pullbackReclaim:false,entryTrigger:true,liquidity:true,volatility:true},
+   execution:{orderIntent:"NONE",paperOnly:true,requiresNextExecutableQuote:true,liveTradingEnabled:false}
+  }
+ }],now:openedAt});
+}
+
 function attachTrackedHistory(dailyCandles, fourHourCandles, { dailyOverrides = {}, trackedOverrides = {} } = {}) {
  const fourHourCounts = new Map();
  const fourHourByDay = new Map();
@@ -994,6 +1043,200 @@ test("mixed valid and malformed BTC/ETH history rows block paper entry without c
  }
 });
 
+
+
+
+test("malformed BTC/AUD history blocks new entries but still executes and persists an existing paper stop", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const openedAt="2026-11-25T08:00:00.000Z";
+ const scanAt="2026-11-25T09:00:00.000Z";
+ const opened=createOpenMtfBtcPosition(openedAt);
+ assert.ok(opened.openPosition,"fixture must begin with a valid BTC paper position");
+ const protectiveStop=Math.max(opened.openPosition.stopPrice,opened.openPosition.trailingStop);
+ const confirmedRevision={lastSyncAt:"2026-11-25T07:30:00.000Z",nextDate:"2026-11-25"};
+ const providerProbe=createValidatedCoinSpotProviderProbe(confirmedRevision.lastSyncAt,{BTC:2,ETH:2});
+ const priorDaily=[{timestamp:"2026-11-24T00:00:00.000Z",open:100,high:101,low:99,close:100.5,volume:2,tradeCount:2}];
+ const priorFourHour=[{timestamp:"2026-11-24T20:00:00.000Z",open:100,high:101,low:99,close:100.5,volume:1,tradeCount:1}];
+ const initialMarket=tradesFetched=>({
+  dailyCandles:structuredClone(priorDaily),fourHourCandles:structuredClone(priorFourHour),
+  tradesFetched,tradesFetchedBase:0,tradesFetchedByDate:{"2026-11-24":tradesFetched},
+  lastHistoryDate:"2026-11-24",lastSyncAt:confirmedRevision.lastSyncAt
+ });
+ const historyKey="coinspot-mtf-history-global-v1";
+ const accountKey="coinspot-mtf-paper-global-v1";
+ const statusKey="coinspot-mtf-paper-status-global-v1";
+ const initialHistory={
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",startedAt:openedAt,
+  nextDate:confirmedRevision.nextDate,lastProcessedDate:"2026-11-24",lastBatchDate:"2026-11-24",
+  lastSyncAt:confirmedRevision.lastSyncAt,lastBatch:[],providerProbe,
+  lastProviderProbeAt:confirmedRevision.lastSyncAt,
+  markets:{BTC:initialMarket(17),ETH:initialMarket(9)},liveTradingEnabled:false
+ };
+ kv.values.set(historyKey,JSON.stringify(initialHistory));
+ kv.values.set(accountKey,JSON.stringify(opened));
+ kv.values.set(statusKey,JSON.stringify({
+  ...opened,status:"COLLECTING_LIVE_DAY",lastScanAt:openedAt,
+  historySyncConsistency:{
+   status:"CONSISTENT_IN_MEMORY_SNAPSHOT",
+   historyLastSyncAt:confirmedRevision.lastSyncAt,
+   strategyLastSyncAt:confirmedRevision.lastSyncAt,
+   historyNextDate:confirmedRevision.nextDate,
+   strategyNextDate:confirmedRevision.nextDate
+  },
+  historyRevisionGuard:{
+   status:"VALIDATED",
+   expectedLastSyncAt:confirmedRevision.lastSyncAt,
+   expectedNextDate:confirmedRevision.nextDate,
+   actualLastSyncAt:confirmedRevision.lastSyncAt,
+   actualNextDate:confirmedRevision.nextDate
+  }
+ }));
+ const historyCalls=[];
+ const quoteCalls=[];
+ globalThis.fetch=async(url,options={})=>{
+  const target=String(url);
+  if(target.includes("/pubapi/v2/latest/")){
+   const coin=target.split("/").at(-1).toUpperCase();
+   quoteCalls.push(coin);
+   const prices=coin==="BTC"
+    ? {bid:protectiveStop*0.95,ask:protectiveStop*0.951,last:protectiveStop*0.95}
+    : {bid:100,ask:101,last:100.5};
+   return new Response(JSON.stringify({status:"ok",prices}),{status:200,headers:{"Content-Type":"application/json"}});
+  }
+  if(target.endsWith("/orders/market/completed")){
+   const body=JSON.parse(options.body||"{}");
+   historyCalls.push(body.cointype);
+   if(body.cointype==="BTC"){
+    return new Response(JSON.stringify({
+     status:"ok",
+     buyorders:[
+      {market:"BTC/AUD",solddate:"2026-11-25T08:10:00.000Z",rate:"100",amount:"1",total:"100"},
+      {market:"BTC/AUD",solddate:"2026-11-25T08:11:00.000Z",rate:"not-a-price",amount:"1",total:"100"}
+     ],
+     sellorders:[]
+    }),{status:200,headers:{"Content-Type":"application/json"}});
+   }
+   return new Response(JSON.stringify({status:"ok",buyorders:[],sellorders:[]}),{
+    status:200,headers:{"Content-Type":"application/json"}
+   });
+  }
+  if(target.includes("/pubapi/v2/orders/completed/")){
+   return new Response(JSON.stringify({status:"ok",orders:[]}),{status:200,headers:{"Content-Type":"application/json"}});
+  }
+  if(target.includes("api.openai.com")) throw new Error("AI review must not run after malformed CoinSpot history.");
+  throw new Error("Unexpected CoinSpot request: "+target);
+ };
+ try{
+  const result=await __test.runCoinSpotMtfPaper({
+   EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-readonly-key",
+   COINSPOT_READONLY_SECRET:"test-readonly-secret",OPENAI_API_KEY:"test-openai-key"
+  },scanAt,1);
+  assert.equal(result.status,"DATA_OR_SYNC_WARNING");
+  assert.match(result.lastError,/COINSPOT_HISTORY_SCHEMA_MISMATCH/);
+  assert.equal(result.historySyncConsistency.status,"BLOCKED_SYNC_ERROR");
+  assert.equal(result.openPosition,null,"fresh executable bid must still trigger the existing protective stop");
+  assert.equal(result.closedTrades.length,1);
+  assert.equal(result.closedTrades.at(-1).reason,"TRAILING_STOP");
+  assert.equal(result.closedTrades.at(-1).costModelVersion,1);
+  assert.ok(result.closedTrades.at(-1).entryFeeAud>0);
+  assert.ok(result.closedTrades.at(-1).exitFeeAud>0);
+  assert.equal(result.closedTrades.at(-1).referenceBid,result.markets.find(m=>m.coin==="BTC").bid);
+  assert.ok(result.closedTrades.at(-1).exitPrice<result.closedTrades.at(-1).referenceBid,"exit slippage must be modelled");
+  assert.ok(result.markets.every(m=>m.signalStatus==="DATA_OR_SYNC_WARNING"));
+  assert.ok(result.markets.every(m=>m.quoteRetrievedAt===scanAt));
+  assert.ok(result.markets.every(m=>m.aiReview===null));
+  assert.ok(result.markets.every(m=>m.aiGateStatus==="NOT_REQUIRED"));
+  assert.ok(result.markets.find(m=>m.coin==="BTC").bid<protectiveStop);
+  assert.deepEqual(quoteCalls.sort(),["BTC","ETH"]);
+  assert.deepEqual(historyCalls,["BTC"],"the malformed BTC response must stop history advancement before another pair can be committed");
+  assert.equal(result.paperOnly,true);
+  assert.equal(result.liveTradingEnabled,false);
+
+  const persistedHistory=JSON.parse(kv.values.get(historyKey));
+  assert.equal(persistedHistory.nextDate,confirmedRevision.nextDate);
+  assert.equal(persistedHistory.lastProcessedDate,"2026-11-24");
+  assert.equal(persistedHistory.pendingHistorySync.targetDate,"2026-11-25");
+  assert.equal(persistedHistory.pendingHistorySync.coins.BTC.complete,false);
+  assert.deepEqual(persistedHistory.pendingHistorySync.coins.BTC.trades,[]);
+  assert.equal(persistedHistory.pendingHistorySync.coins.BTC.rawBuyOrders,2);
+  assert.deepEqual(persistedHistory.markets.BTC.dailyCandles,priorDaily);
+  assert.deepEqual(persistedHistory.markets.BTC.fourHourCandles,priorFourHour);
+  assert.equal(persistedHistory.markets.BTC.tradesFetched,17);
+  assert.equal(persistedHistory.liveTradingEnabled,false);
+
+  const persistedAccount=JSON.parse(kv.values.get(accountKey));
+  assert.equal(persistedAccount.paperOnly,true);
+  assert.equal(persistedAccount.liveTradingEnabled,false);
+  assert.equal(persistedAccount.openPosition,null);
+  assert.equal(persistedAccount.closedTrades.length,1);
+  assert.equal(persistedAccount.closedTrades.at(-1).reason,"TRAILING_STOP");
+  assert.equal(persistedAccount.updatedAt,scanAt);
+  const persistedStatus=JSON.parse(kv.values.get(statusKey));
+  assert.equal(persistedStatus.status,"DATA_OR_SYNC_WARNING");
+  assert.match(persistedStatus.lastError,/COINSPOT_HISTORY_SCHEMA_MISMATCH/);
+  assert.equal(persistedStatus.openPosition,null);
+  assert.equal(persistedStatus.closedTrades.length,1);
+ }finally{
+  globalThis.fetch=originalFetch;
+ }
+});
+
+
+test("a four-hour candle spanning entry cannot advance the trailing stop; the next post-entry candle can and a wide-spread bid still exits",()=>{
+ const openedAt="2026-11-25T08:00:00.000Z";
+ const opened=createOpenMtfBtcPosition(openedAt);
+ assert.ok(opened.openPosition);
+ const originalHighest=opened.openPosition.highestPrice;
+ const originalTrailing=opened.openPosition.trailingStop;
+ const atr=opened.openPosition.atr;
+ const historyBase={
+  historyIntegrityStatus:"VALIDATED",validatedFourHourCandles:420,
+  signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
+  unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS"
+ };
+ const makeQuote=(bid,ask,retrievedAt)=>({
+  pair:"BTC/AUD",bid,ask,last:(bid+ask)/2,
+  spreadBps:(ask-bid)/((ask+bid)/2)*10000,retrievedAt
+ });
+ const makeMarket=(lastCompletedFourHourAt,lastCompletedFourHourClose,quote)=>({
+  coin:"BTC",pair:"BTC/AUD",quote,signal:null,
+  history:{...historyBase,lastCompletedFourHourAt,lastCompletedFourHourClose}
+ });
+
+ const spanningClose=originalHighest+5000;
+ const afterSpanning=processMtfPaperAccount(opened,{markets:[makeMarket(
+  "2026-11-25T04:00:00.000Z",spanningClose,
+  makeQuote(originalHighest+10000,originalHighest+10010,"2026-11-25T12:00:00.000Z")
+ )],now:"2026-11-25T12:00:00.000Z"});
+ assert.equal(afterSpanning.openPosition.highestPrice,originalHighest);
+ assert.equal(afterSpanning.openPosition.trailingStop,originalTrailing);
+
+ const postEntryClose=originalHighest+10000;
+ const afterPostEntry=processMtfPaperAccount(afterSpanning,{markets:[makeMarket(
+  openedAt,postEntryClose,
+  makeQuote(postEntryClose+1000,postEntryClose+1010,"2026-11-25T16:00:00.000Z")
+ )],now:"2026-11-25T16:00:00.000Z"});
+ assert.equal(afterPostEntry.openPosition.highestPrice,postEntryClose);
+ assert.equal(afterPostEntry.openPosition.trailingStop,Math.max(originalTrailing,postEntryClose-3*atr));
+ assert.ok(afterPostEntry.openPosition.trailingStop>originalTrailing);
+
+ const bid=afterPostEntry.openPosition.trailingStop*0.99;
+ const ask=bid*1.02;
+ const wideQuote=makeQuote(bid,ask,"2026-11-25T20:00:00.000Z");
+ assert.ok(wideQuote.spreadBps>50,"fixture must exceed the entry spread ceiling");
+ const closed=processMtfPaperAccount(afterPostEntry,{markets:[makeMarket(
+  openedAt,postEntryClose,wideQuote
+ )],now:"2026-11-25T20:00:00.000Z"});
+ assert.equal(closed.openPosition,null,"protective exit must not be blocked by the entry spread ceiling");
+ assert.equal(closed.closedTrades.length,1);
+ assert.equal(closed.closedTrades.at(-1).reason,"TRAILING_STOP");
+ assert.equal(closed.closedTrades.at(-1).costModelVersion,1);
+ assert.equal(closed.closedTrades.at(-1).referenceBid,bid);
+ assert.ok(Math.abs(closed.closedTrades.at(-1).exitPrice-bid*(1-15/10000))<1e-8);
+ assert.ok(closed.closedTrades.at(-1).exitFeeAud>0);
+ assert.equal(closed.paperOnly,true);
+ assert.equal(closed.liveTradingEnabled,false);
+});
 
 test("CoinSpot refuses to advance a saturated day when epoch sub-day partitions return no history",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;

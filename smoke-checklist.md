@@ -310,14 +310,14 @@
 ## CoinSpot MTF mixed malformed history rows
 - [x] Return one valid and one malformed BTC/AUD or ETH/AUD completed-order row in the same provider response; confirm `COINSPOT_HISTORY_SCHEMA_MISMATCH`, the target UTC date remains pending, and no daily/four-hour candles or trade counts are committed.
 - [x] Confirm the paper runner reports `DATA_OR_SYNC_WARNING`, blocks new entries and AI review for that scan, and preserves the A$100 paper ledger and all paper-only/live-disabled flags.
-- [ ] Confirm fresh quotes remain available for protective management of an already-open paper position while malformed history blocks entries.
+- [x] Confirm fresh quotes remain available for protective management of an already-open paper position while malformed history blocks entries; an existing stop executes and persists, while new entries and AI review remain blocked.
 
 
 ## CoinSpot MTF trailing-stop candle boundary
-- [ ] Open a paper position after a four-hour candle has started; when that candle later closes, confirm its close does not advance `highestPrice` or `trailingStop` because the candle spans entry.
-- [ ] Confirm the next completed four-hour candle whose start is at or after `openedAt` may advance the high-water mark and trailing stop.
-- [ ] Confirm a fresh executable bid can still trigger the existing protective stop independently of trailing-stop high-water updates, including when the spread is wider than the entry ceiling.
-- [ ] Confirm the ledger remains AUD paper-only, live trading disabled, and risk/fee/slippage controls unchanged.
+- [x] Open a paper position after a four-hour candle has started; when that candle later closes, confirm its close does not advance `highestPrice` or `trailingStop` because the candle spans entry.
+- [x] Confirm the next completed four-hour candle whose start is at or after `openedAt` may advance the high-water mark and trailing stop.
+- [x] Confirm a fresh executable bid can still trigger the existing protective stop independently of trailing-stop high-water updates, including when the spread is wider than the entry ceiling.
+- [x] Confirm the ledger remains AUD paper-only, live trading disabled, and risk/fee/slippage controls unchanged.
 
 
 - [ ] Verify the CoinSpot MTF history panel describes the deployed five-minute UTC slots (:05 through :55) and reserves :00; no stale 15-minute MTF cadence text should remain.
