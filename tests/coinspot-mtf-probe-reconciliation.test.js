@@ -175,7 +175,8 @@ test("CoinSpot MTF provider-probe cache refreshes when pair identity or recorded
 
   const mismatchedValidation = validatedProviderProbeState();
   mismatchedValidation.providerProbe.markets[1].readOnlyHistory.partitionValidation.partitionTradeCount = 3;
-  assert.equal(__test.coinSpotMtfProviderProbeRequired(mismatchedValidation, Date.parse(VALID_PROBE_AT) + 60_000), true);
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(mismatchedValidation, Date.parse(VALID_PROBE_AT) + 60_000), false,
+    "the cached summary is derived data and is recomputed from valid raw evidence during the next checkpoint");
 });
 
 test("CoinSpot MTF provider-probe cache refreshes when raw epoch-ms partitions no longer reconcile", () => {
