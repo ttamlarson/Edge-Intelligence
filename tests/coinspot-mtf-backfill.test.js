@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../index.js";
+import { createValidatedCoinSpotProviderProbe } from "./coinspot-mtf-provider-probe-fixture.js";
 
 function kvStore() {
   const values = new Map();
@@ -16,15 +17,7 @@ function kvStore() {
 test("CoinSpot MTF runner backfills four UTC dates per scan and remains paper-only", async () => {
   const kv = kvStore();
   const now = "2026-11-25T12:00:00.000Z";
-  const probeMarket = coin => ({
-    coin,
-    readOnlyHistory: {
-      partitionHistory: [
-        { variants: [{ format: "epoch" }, { format: "epoch-string" }, { format: "epoch-ms" }] },
-        { variants: [{ format: "epoch" }, { format: "epoch-string" }, { format: "epoch-ms" }] }
-      ]
-    }
-  });
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
   kv.values.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY",
     status: "BACKFILLING",
@@ -34,11 +27,7 @@ test("CoinSpot MTF runner backfills four UTC dates per scan and remains paper-on
       BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 },
       ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 }
     },
-    providerProbe: {
-      checkedAt: now,
-      readOnlyStatus: "AUTHENTICATED",
-      markets: [probeMarket("BTC"), probeMarket("ETH")]
-    },
+    providerProbe,
     lastProviderProbeAt: now,
     liveTradingEnabled: false
   }));
