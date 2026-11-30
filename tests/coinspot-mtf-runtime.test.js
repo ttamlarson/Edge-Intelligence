@@ -568,7 +568,8 @@ test("paper runner blocks a missing status snapshot when the ledger exists but r
   assert.equal(calls.filter(target => target.includes("/pubapi/v2/latest/")).length, 2);
   assert.equal(calls.some(target => target.includes("/api/v2/ro/")), false);
   assert.equal(kv.values.get(historyKey), historyRaw, "the unconfirmed history key must not be advanced");
-  assert.equal(kv.values.has(statusKey), true, "the blocked diagnostic snapshot should be persisted for operator recovery");
+  assert.equal(kv.values.has(statusKey), false, "do not overwrite a potentially delayed valid status snapshot with a synthetic blocked revision");
+  assert.equal(kv.values.has(accountKey), true, "the paper ledger remains persisted for protective position management");
   assert.equal(result.historySyncConsistency.historyLastSyncAt, null);
   assert.equal(result.historySyncConsistency.historyNextDate, null);
   assert.equal(result.paperOnly, true);
