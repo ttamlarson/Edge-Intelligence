@@ -242,3 +242,34 @@ test("ASX benchmark comparison is withheld when any fold lacks a valid benchmark
   assert.notEqual(result.summary.assessment, "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW");
   assert.equal(result.summary.assessment, "NOT_PROVEN_INCOMPLETE_BENCHMARK_COVERAGE");
 });
+
+
+test("ASX walk-forward rejects timezone-naive, date-only and invalid ISO timestamps", () => {
+  for (const timestamp of [
+    "2025-01-01",
+    "2025-01-01T00:00:00",
+    "2025-01-01T00:00:00-00:00",
+    "2025-02-30T00:00:00.000Z",
+    "2025-01-01T00:00:00+15:00"
+  ]) {
+    const bars = makeBars();
+    bars[80] = { ...bars[80], timestamp };
+    assert.throws(() => walkForwardAsxStrategy({
+      symbol: "BHP", bars, source: "Synthetic test fixture only"
+    }), /Invalid, duplicate-session or unordered ASX OHLC bar/);
+  }
+});
+
+test("ASX walk-forward accepts explicit UTC offsets and normalizes output to canonical UTC", () => {
+  const bars = makeBars();
+  bars[80] = { ...bars[80], timestamp: bars[80].timestamp.replace("Z", "+00:00") };
+  const result = walkForwardAsxStrategy({
+    symbol: "BHP", bars, source: "Synthetic test fixture only",
+    startingCapitalAud: 5000, costs: {
+      commissionRate: 0, minimumCommissionAud: 0, gstRate: 0, slippageBps: 0
+    }
+  });
+  assert.equal(result.data.firstBarAt, bars[0].timestamp);
+  assert.equal(result.data.lastBarAt, bars.at(-1).timestamp);
+  assert.equal(result.liveTradingEnabled, false);
+});
