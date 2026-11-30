@@ -1055,3 +1055,19 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] The production paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim is supported.
 - [x] Paper-only remains true and live trading remains disabled. CoinSpot credentials remain read-only; no live order, cancellation, withdrawal or transfer was submitted, and no live-trading safety flag changed.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding; no owner browser session was available to this run.
+
+
+## 2026-12-01 — CoinSpot MTF production and Worker import-graph audit
+
+- [x] Re-read the current main branch and production Worker/Pages configuration before changing anything; implementation work is isolated on `edge-production-remediation-20261201-import-graph`, based on main commit `8efbb497b9a738f664122d29d871c8e855616534`.
+- [x] Verified GitHub main CI run #2168 succeeded: 520 tests passed, zero failures or skips; the latest Pages build workflow #412 also succeeded.
+- [x] Verified Cloudflare Worker `edge-intelligence-api` remains on v240 (version `0f611675-a366-41c6-bc46-3ada7a6d8d6c`) at 100% traffic with cron `*/5 * * * *`. Cloudflare Pages production deployment `c1e69965-b588-4d4b-8eb2-933003db6b9d` succeeded for main commit `8efbb497b9a738f664122d29d871c8e855616534`.
+- [x] Actual 2026-11-30 20:55:37.212 UTC scheduled MTF scan completed under Worker v240 with `COLLECTING_LIVE_DAY`, no error, 14/36 history requests, and successful Durable Object paper-sync acquire/release. The 21:00:37 UTC slot emitted the expected reserved-slot event.
+- [x] Latest persisted snapshot at 20:55:37.212 UTC reported `CONSISTENT_IN_MEMORY_SNAPSHOT`, a `VALIDATED` history revision guard, matching account/status/history clocks, and no last error.
+- [x] CoinSpot Read Only provider probe remained `AUTHENTICATED`: BTC/AUD full-day/partition counts 868/868 and ETH/AUD 114/114, with zero out-of-range trades. The 20:55 batch accepted 1,672 BTC trades and 162 ETH trades, with zero partial records and zero pending windows.
+- [x] Retained history contained 126 daily candles and 720 four-hour slots per pair. BTC had 720 validated four-hour candles; ETH had 717. Both active signal windows contained 240 actual candles; ETH had one exactly reconciled zero-trade interval in that window. No synthetic OHLCV candle was persisted.
+- [x] BTC/AUD remained `NO_TRADE`: 32.98 bps spread passed the 50 bps ceiling, but daily trend, four-hour trend, positive long-term slope and entry trigger failed. ETH/AUD remained `NO_TRADE`: 70.83 bps spread exceeded the ceiling and the same four trend/entry gates failed, with liquidity also failing.
+- [x] The actual AUD paper ledger remained A$100 cash/equity, A$0 realised/unrealised P&L, zero open positions and zero closed trades; performance remains `INSUFFICIENT_SAMPLE`.
+- [x] Paper-only remained true and live trading false. No real CoinSpot orders, cancellations, withdrawals or transfers were submitted; no live-trading safety flags were changed.
+- [x] Added a regression that traverses the complete static import/re-export/literal-dynamic-import graph rooted at `index.js`, includes the Durable Object export, and rejects transitive imports of isolated live-order modules or live CoinSpot endpoint/signing surfaces. CI validation for this new test is performed on the accompanying pull request.
+- [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding; it requires an owner browser session.
