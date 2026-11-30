@@ -1070,6 +1070,7 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
    market.signal.triggerModel = "PULLBACK_RECLAIM";
    market.signal.indicators.breakoutVotes = 0;
    market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
+   market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose * 0.999;
    market.signal.checks.breakoutVotes = false;
    market.signal.checks.pullbackReclaim = true;
    market.signal.checks.entryTrigger = true;
@@ -1079,6 +1080,7 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
    market.signal.triggerModel = "PULLBACK_RECLAIM";
    market.signal.indicators.breakoutVotes = 0;
    market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
+   market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose - 0.5;
    market.signal.indicators.previousFourHourClose = market.signal.indicators.fourHourEma20 - 1;
    market.signal.indicators.previousFourHourEma20 = market.signal.indicators.fourHourEma20;
    market.signal.indicators.fourHourOpen = market.signal.indicators.fourHourClose + 1;
