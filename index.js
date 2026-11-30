@@ -2961,20 +2961,28 @@ function sanitizeCoinSpotMtfErrorMessage(error, env = {}) {
     .slice(0, 220);
 }
 
-function isCoinSpotMtfScheduleSlot(event, env) {
-  if (!env.EDGE_KV || !env.COINSPOT_READONLY_KEY || !env.COINSPOT_READONLY_SECRET) return false;
+function coinSpotMtfScheduleMinute(event, env) {
+  if (!env.EDGE_KV || !env.COINSPOT_READONLY_KEY || !env.COINSPOT_READONLY_SECRET) return null;
   // Cloudflare ScheduledEvent.scheduledTime is the authoritative cron cursor.
   // Never substitute wall-clock time: an absent or malformed event must not
   // start an MTF scan in a slot reserved for another scheduled engine.
   const scheduledTime = event?.scheduledTime;
   if (typeof scheduledTime !== "number" || !Number.isSafeInteger(scheduledTime) ||
-      scheduledTime <= 0) return false;
+      scheduledTime <= 0) return null;
   const date = new Date(scheduledTime);
-  if (!Number.isFinite(date.getTime())) return false;
-  const minute = date.getUTCMinutes();
+  if (!Number.isFinite(date.getTime())) return null;
+  return date.getUTCMinutes();
+}
+
+function isCoinSpotMtfScheduleSlot(event, env) {
+  const minute = coinSpotMtfScheduleMinute(event, env);
   // Other scheduled engines share this Worker invocation's subrequest budget.
   // Reserve :00 for them; run the bounded CoinSpot MTF backfill every five minutes.
-  return minute > 0 && minute % 5 === 0;
+  return minute !== null && minute > 0 && minute % 5 === 0;
+}
+
+function isCoinSpotMtfReservedScheduleSlot(event, env) {
+  return coinSpotMtfScheduleMinute(event, env) === 0;
 }
 
 export default {
@@ -2988,6 +2996,15 @@ export default {
     }
   },
   async scheduled(_event, env, ctx) {
+    if (isCoinSpotMtfReservedScheduleSlot(_event, env)) {
+      console.log(JSON.stringify({
+        event: "COINSPOT_MTF_SCAN_RESERVED",
+        scheduledFor: new Date(_event.scheduledTime).toISOString(),
+        reason: "UTC_MINUTE_ZERO_RESERVED_FOR_OTHER_SCHEDULED_ENGINES",
+        paperOnly: true,
+        liveTradingEnabled: false
+      }));
+    }
     if (isCoinSpotMtfScheduleSlot(_event, env)) {
       const scan = runCoinSpotMtfPaper(env).then(snapshot => {
         console.log(JSON.stringify({
@@ -3150,5 +3167,5 @@ export default {
   }
 };
 
-export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, coinSpotMtfProviderProbeRequired, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote, minimumCoinSpotMtfHistoryRevision, coinSpotMtfHistoryRevisionGuard };
+export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, isCoinSpotMtfReservedScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, coinSpotMtfProviderProbeRequired, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote, minimumCoinSpotMtfHistoryRevision, coinSpotMtfHistoryRevisionGuard };
 export { CoinSpotExecutionCoordinator } from "./coinspot-execution-coordinator.js";
