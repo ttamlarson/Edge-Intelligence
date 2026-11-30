@@ -360,7 +360,8 @@
 - [x] Main CI run #46353048516 passed 501/501 deterministic tests; syntax, ASX research and static Pages build checks passed.
 - [x] Worker v226 deployed at 100% (version `359413a4-06ec-4f79-b089-69e2d85e3d35`, deployment `3beeb8a8-ec23-42ce-9d5f-90cf47009ed9`).
 - [x] Production Pages deployment `cd0c2d1b-3a33-464e-970f-4c89a0485db7` reached success on main.
-- [x] Actual scheduled Worker v226 scan completed at 04:25:37.234 UTC with no error and 2/36 history requests.
+- [x] Actual scheduled Worker v226 scan completed at 04:25:37.234 UTC with no error and 2/36 history requests; telemetry confirms the deployed version, `ok` outcome, 2,870 ms wall time and 58 ms CPU time.
+- [x] Status and history KV timestamps converged at 04:25:37.234 UTC; the paper-account record remained at its prior timestamp because no ledger mutation occurred.
 - [x] BTC/AUD and ETH/AUD current-day retrieval batches completed with zero partial records and zero pending windows; authenticated historical reconciliation remains matched.
 - [x] Paper ledger remains A$100 with zero positions/trades, fees and P&L; paper-only true and live trading disabled.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
