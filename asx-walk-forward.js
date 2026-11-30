@@ -10,6 +10,37 @@ const round2 = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const round4 = value => Math.round((value + Number.EPSILON) * 10000) / 10000;
 const mean = values => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 const numericBarValue = value => typeof value === "number" && Number.isFinite(value) ? value : null;
+
+// Daily bars must carry an explicit ISO-8601 timezone. Date-only and
+// timezone-naive values depend on runtime locale and are not safe research inputs.
+function parseExplicitTimestamp(value) {
+  if (typeof value !== "string") return Number.NaN;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return Number.NaN;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction = "", zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
+  const millisecond = Number((fraction + "000").slice(0, 3));
+  if (month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour > 23 || minute > 59 || second > 59) return Number.NaN;
+  const local = new Date(0);
+  local.setUTCFullYear(year, month - 1, day);
+  local.setUTCHours(hour, minute, second, millisecond);
+  if (local.getUTCFullYear() !== year || local.getUTCMonth() !== month - 1 ||
+      local.getUTCDate() !== day || local.getUTCHours() !== hour ||
+      local.getUTCMinutes() !== minute || local.getUTCSeconds() !== second ||
+      local.getUTCMilliseconds() !== millisecond) return Number.NaN;
+  if (zone !== "Z") {
+    if (zone === "-00:00") return Number.NaN;
+    const offset = /^([+-])(\d{2}):(\d{2})$/.exec(zone);
+    if (!offset) return Number.NaN;
+    const offsetHours = Number(offset[2]), offsetMinutes = Number(offset[3]);
+    if (offsetHours > 14 || offsetMinutes > 59 ||
+        (offsetHours === 14 && offsetMinutes !== 0)) return Number.NaN;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+}
 const SYDNEY_FORMATTER = new Intl.DateTimeFormat("en-AU", {
   timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -83,7 +114,7 @@ function normalizeBars(bars) {
   let previous = -Infinity;
   const sessionDates = new Set();
   return bars.map((bar, index) => {
-    const timestamp = Date.parse(bar?.timestamp || "");
+    const timestamp = parseExplicitTimestamp(bar?.timestamp);
     const sessionDate = Number.isFinite(timestamp) ? sydneyClock(timestamp)?.date : null;
     const open = numericBarValue(bar?.open), high = numericBarValue(bar?.high);
     const low = numericBarValue(bar?.low), close = numericBarValue(bar?.close);
