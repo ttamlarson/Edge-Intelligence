@@ -429,3 +429,16 @@
 - [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, no open positions and no closed trades. Both markets remain NO_TRADE due bearish multi-timeframe conditions and missing entry triggers; ETH also fails spread/liquidity.
 - [x] Paper-only true, live trading false, read-only CoinSpot credential bindings only; no live order, withdrawal or transfer path was added.
 - [ ] Next authenticated provider reconciliation due around 2026-11-30T13:15:37Z; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
+
+
+## CoinSpot MTF validated liquidity evidence — 30 November 2026
+
+- [x] Strategy signal exposes the latest completed four-hour candle's base-asset volume.
+- [x] Validated history snapshot retains the same completed-candle volume; paper-entry guard rejects missing, zero or mismatched signal/history volume even when the boolean liquidity flag is true.
+- [x] PR #184 merged as `3398414d85581042d6f540fcd39c4a6fcde93cb2`; PR CI #2094 and main CI #2095 passed 512/512 tests with zero failures.
+- [x] Worker v235 `21b6e9dd-d8e3-4cdd-a1bd-44d6d395e1b1` deployed at 100% (deployment `ba238ecc-4287-4d78-9983-edd662318332`); five-minute cron retained.
+- [x] Pages production deployment `f3a95359-f8f4-4c3c-8443-e14261a17054` succeeded for the merged main commit.
+- [x] Actual v235 scheduled scan at `2026-11-30T11:20:37.210Z` completed as `COLLECTING_LIVE_DAY`, with no last error; history/status/strategy KV clocks converged and revision guard validated.
+- [x] BTC/AUD and ETH/AUD volume evidence matched exactly at 4.94485235 and 6.92190562 base units respectively; both markets remain NO_TRADE for bearish multi-timeframe/entry-trigger reasons, not liquidity or history-readiness failures.
+- [x] Ledger remains A$100 cash/equity, zero positions/trades/P&L/fees; paper-only true and live trading false.
+- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
