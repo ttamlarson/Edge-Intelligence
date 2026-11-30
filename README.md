@@ -330,3 +330,8 @@ The paper-entry boundary now independently reconstructs the long-term EMA200 slo
 ## Confirmed zero-trade gap and MTF trigger independence — 30 November 2026
 
 A confirmed zero-trade four-hour interval makes the immediately preceding candle non-adjacent. That correctly disables the pullback-reclaim trigger, which requires an adjacent prior candle, but it must not invalidate an otherwise complete Donchian breakout whose 20/55/100 prior-high votes are independently reproduced. The paper boundary now applies adjacency only to pullback-reclaim candidates; both models still require validated history, complete numeric evidence, all existing market gates, a fresh executable quote and unchanged fee/risk controls.
+
+
+## MTF entry evidence anchored to validated OHLCV — 30 November 2026
+
+The paper-entry boundary now compares candidate evidence with compact anchors derived from the same validated CoinSpot history used by the strategy: the last completed daily close, current four-hour open/close, preceding actual four-hour timestamp/close, and the 20/55/100-bar prior highs. It also rejects a daily regime candle that was not complete by the four-hour signal close or is stale. A self-consistent but fabricated indicator packet can no longer substitute for the validated candle values. Confirmed zero-trade gaps remain explicit; only pullback reclaim requires adjacent candles. Entry gates, fees, slippage, sizing, stops, loss limits and paper-only flags are unchanged.
