@@ -53,9 +53,9 @@ test("production Worker static import and re-export graph excludes isolated live
 
   function localSpecifiers(source) {
     const found = new Set();
-    for (const match of source.matchAll(/\\bfrom\\s*["'](\\.[^"']+)["']/g)) found.add(match[1]);
-    for (const match of source.matchAll(/^\\s*import\\s*["'](\\.[^"']+)["']/gm)) found.add(match[1]);
-    for (const match of source.matchAll(/\\bimport\\s*\\(\\s*["'](\\.[^"']+)["']\\s*\\)/g)) found.add(match[1]);
+    for (const match of source.matchAll(/\bfrom\s*["'](\.[^"']+)["']/g)) found.add(match[1]);
+    for (const match of source.matchAll(/^\s*import\s*["'](\.[^"']+)["']/gm)) found.add(match[1]);
+    for (const match of source.matchAll(/\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g)) found.add(match[1]);
     return [...found];
   }
 
@@ -83,7 +83,7 @@ test("production Worker static import and re-export graph excludes isolated live
   for (const [modulePath, source] of workerSources) {
     assert.doesNotMatch(
       source,
-      /COINSPOT_LIVE_API_BASE|signCoinSpotLivePayload|\\/my\\/(?:buy|sell|withdraw|transfer|send)(?:["'/?]|$)|\\/orders\\/market\\/(?:buy|sell|cancel)(?:["'/?]|$)/i,
+      /COINSPOT_LIVE_API_BASE|signCoinSpotLivePayload|\/my\/(?:buy|sell|withdraw|transfer|send)(?:["'/?]|$)|\/orders\/market\/(?:buy|sell|cancel)(?:["'/?]|$)/i,
       `live CoinSpot execution surface found in Worker module ${modulePath}`
     );
   }
