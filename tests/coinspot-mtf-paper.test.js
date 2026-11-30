@@ -146,6 +146,7 @@ test("does not repeat an already processed signal",()=>{let a=processMtfPaperAcc
 test("does not consume a signal when risk sizing falls below the minimum notional",()=>{
  const undersized=candidate();
  undersized.signal.indicators.atr20=10000;
+ undersized.signal.indicators.atrPct=10;
  undersized.signal.risk.initialStopDistance=25000;
  const skipped=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[undersized],now});
  assert.equal(skipped.openPosition,null);
@@ -208,6 +209,7 @@ test("MTF candidate ranking prioritises lower fee-adjusted stop-risk budget use"
  const riskLimited=candidate("BTC");
  const allocationLimited=candidate("ETH");
  allocationLimited.signal.indicators.atr20=100;
+ allocationLimited.signal.indicators.atrPct=0.1;
  allocationLimited.signal.risk.initialStopDistance=250;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[riskLimited,allocationLimited],now});
  assert.equal(opened.openPosition.coin,"ETH");
@@ -787,6 +789,7 @@ test("legacy closed trades still reconcile configured fees without reference-pri
 test("persisted MTF risk evidence rejects open positions above the allocation ceiling", () => {
  const lowAtr=candidate("ETH");
  lowAtr.signal.indicators.atr20=100;
+ lowAtr.signal.indicators.atrPct=0.1;
  lowAtr.signal.risk.initialStopDistance=250;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[lowAtr],now});
  assert.ok(opened.openPosition);
