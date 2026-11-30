@@ -1004,3 +1004,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Paper ledger remains A$100 starting capital/cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, zero open positions and zero closed trades. Fee evidence is complete; performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
 - Provider probe remains `AUTHENTICATED`; last check `2026-11-29T13:15:37.222Z`, with the next 24-hour revalidation due around `2026-11-30T13:15:37Z`. Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because an authenticated owner session was unavailable.
 - Paper-only remains true, `liveTradingEnabled=false`, and CoinSpot credentials remain read-only. No real orders, cancellations, withdrawals or transfers were submitted; no live-trading safety flags changed.
+
+
+## 2026-11-30 — Canonical CoinSpot MTF scheduled-time telemetry
+
+- [x] Successful `COINSPOT_MTF_SCAN` events now emit the authoritative Cloudflare `ScheduledEvent.scheduledTime` as a canonical UTC `scheduledFor` ISO timestamp, separate from the actual `scannedAt` clock.
+- [x] Extended the scheduled runtime regression to use a real-world seconds offset (`:37`) and assert that the emitted `scheduledFor` exactly preserves that cursor.
+- [x] Updated the deployment smoke checklist and README operational telemetry description.
+- [ ] After merge, verify a production Worker scan emits the exact `scheduledFor` value while retaining the current paper-only ledger, read-only CoinSpot access, and unchanged risk controls.
