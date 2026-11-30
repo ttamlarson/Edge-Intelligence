@@ -63,7 +63,16 @@ function validMtfRiskEvidence(record, isOpenPosition = false, expectedEntryEquit
   // Ledgers created before versioned execution-cost records remain readable.
   // Once a record has the current execution-cost version, its risk evidence is
   // mandatory and cannot be stripped to downgrade it to the legacy path.
-  if (riskModelVersion === null) return costModelVersion !== 1;
+  // Reference prices and the version-1 risk snapshot are persisted alongside
+  // the markers. If both markers are stripped from a current record, these
+  // independent fields still identify it as versioned and must not permit a
+  // fallback to the permissive legacy validation path.
+  const versionedRiskEvidence = [
+    "referenceAsk", "referenceBid", "entryEquityAud", "entryCashAvailableAud",
+    "dailyLossAtEntryAud", "riskBudgetAud", "estimatedNetStopLossAud",
+    "riskBudgetUsePct", "costDragBps"
+  ].some(key => record?.[key] !== undefined && record?.[key] !== null);
+  if (riskModelVersion === null) return costModelVersion !== 1 && !versionedRiskEvidence;
   if (riskModelVersion !== 1 || costModelVersion !== 1) return false;
 
   const quantity = record.quantity;
