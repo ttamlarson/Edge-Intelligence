@@ -521,13 +521,17 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
     }
     return null;
   }
-  if (!isCanonicalCoinSpotIso(lastSyncAt) || !isCanonicalCoinSpotUtcDate(nextDate)) {
-    const error = new Error("CoinSpot MTF status snapshot contains a malformed history revision; no history or ledger writes were attempted.");
+  if (!isCanonicalCoinSpotIso(lastSyncAt) || !isCanonicalCoinSpotUtcDate(nextDate) ||
+      !isCanonicalCoinSpotIso(snapshot?.lastScanAt) ||
+      Date.parse(lastSyncAt) > Date.parse(snapshot.lastScanAt)) {
+    const error = new Error("CoinSpot MTF status snapshot contains a malformed or future history revision; no history or ledger writes were attempted.");
     error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
     throw error;
   }
+  const hasStrategyRevision = consistency.strategyLastSyncAt !== null && consistency.strategyLastSyncAt !== undefined ||
+    consistency.strategyNextDate !== null && consistency.strategyNextDate !== undefined;
   if (consistency.status === "MISMATCH" ||
-      (consistency.status === "CONSISTENT_IN_MEMORY_SNAPSHOT" &&
+      (hasStrategyRevision &&
         (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate))) {
     const error = new Error("CoinSpot MTF status snapshot contains conflicting history revisions; no history or ledger writes were attempted.");
     error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
@@ -536,7 +540,7 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
   return { lastSyncAt, nextDate };
 }
 
-function coinSpotMtfHistoryRevisionGuard(state, minimumRevision) {
+function coinSpotMtfHistoryRevisionGuard(state, minimumRevision, scanAt = null) {
   const expectedLastSyncAt = minimumRevision?.lastSyncAt ?? null;
   const expectedNextDate = minimumRevision?.nextDate ?? null;
   const actualLastSyncAt = state?.lastSyncAt ?? null;
@@ -544,10 +548,14 @@ function coinSpotMtfHistoryRevisionGuard(state, minimumRevision) {
   if (!minimumRevision) {
     return { status: "NOT_REQUIRED", expectedLastSyncAt, expectedNextDate, actualLastSyncAt, actualNextDate };
   }
+  const scanClock = scanAt === null ? null : Date.parse(scanAt);
+  const actualClock = Date.parse(actualLastSyncAt || "");
   const validRevision = isCanonicalCoinSpotIso(expectedLastSyncAt) &&
     isCanonicalCoinSpotUtcDate(expectedNextDate) &&
     isCanonicalCoinSpotIso(actualLastSyncAt) &&
-    isCanonicalCoinSpotUtcDate(actualNextDate);
+    isCanonicalCoinSpotUtcDate(actualNextDate) &&
+    (scanAt === null || (isCanonicalCoinSpotIso(scanAt) && Number.isFinite(scanClock) &&
+      Number.isFinite(actualClock) && actualClock <= scanClock));
   if (!validRevision) {
     return { status: "UNVERIFIABLE", expectedLastSyncAt, expectedNextDate, actualLastSyncAt, actualNextDate };
   }
@@ -1143,7 +1151,9 @@ async function syncCoinSpotMtfHistoryUnlocked(env,now=new Date(),options={}) {
       typeof state.nextDate !== "string" || !state.markets || typeof state.markets !== "object") {
     return { status: "HISTORY_CACHE_VALIDATION_FAILED", liveTradingEnabled: false };
   }
-  const historyRevisionGuard = coinSpotMtfHistoryRevisionGuard(state, options.minimumHistoryRevision);
+  const historyRevisionGuard = coinSpotMtfHistoryRevisionGuard(
+    state, options.minimumHistoryRevision, new Date(clock).toISOString()
+  );
   if (["STALE", "UNVERIFIABLE"].includes(historyRevisionGuard.status)) {
     throwCoinSpotMtfHistoryRevisionError(historyRevisionGuard);
   }

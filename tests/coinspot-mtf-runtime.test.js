@@ -16,14 +16,17 @@ test("CoinSpot history revision guard rejects stale or malformed persisted KV sn
  const newerCursor = { lastSyncAt: minimum.lastSyncAt, nextDate: "2026-07-30" };
  const staleTimestamp = { lastSyncAt: "2026-11-25T07:00:00.000Z", nextDate: "2026-07-29" };
  const staleCursor = { lastSyncAt: "2026-11-25T08:00:00.000Z", nextDate: "2026-07-28" };
- assert.equal(__test.coinSpotMtfHistoryRevisionGuard(matching, minimum).status, "VALIDATED");
- assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerTimestamp, minimum).status, "VALIDATED");
- assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerCursor, minimum).status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(matching, minimum, "2026-11-25T08:00:00.000Z").status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerTimestamp, minimum, "2026-11-25T08:00:00.000Z").status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerCursor, minimum, "2026-11-25T08:00:00.000Z").status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard({
+  lastSyncAt: "2026-11-25T09:00:00.000Z", nextDate: "2026-07-30"
+ }, minimum, "2026-11-25T08:00:00.000Z").status, "UNVERIFIABLE");
  assert.equal(__test.coinSpotMtfHistoryRevisionGuard(staleTimestamp, minimum).status, "STALE");
  assert.equal(__test.coinSpotMtfHistoryRevisionGuard(staleCursor, minimum).status, "STALE");
  assert.equal(__test.coinSpotMtfHistoryRevisionGuard({ nextDate: "2026-07-29" }, minimum).status, "UNVERIFIABLE");
  assert.equal(__test.coinSpotMtfHistoryRevisionGuard(matching, null).status, "NOT_REQUIRED");
- const statusSnapshot = { historySyncConsistency: {
+ const statusSnapshot = { lastScanAt: "2026-11-25T08:00:00.000Z", historySyncConsistency: {
   status: "CONSISTENT_IN_MEMORY_SNAPSHOT",
   historyLastSyncAt: minimum.lastSyncAt,
   strategyLastSyncAt: minimum.lastSyncAt,
@@ -31,8 +34,18 @@ test("CoinSpot history revision guard rejects stale or malformed persisted KV sn
   strategyNextDate: minimum.nextDate
  }};
  assert.deepEqual(__test.minimumCoinSpotMtfHistoryRevision(statusSnapshot), minimum);
- assert.throws(() => __test.minimumCoinSpotMtfHistoryRevision({ historySyncConsistency: {
+ assert.throws(() => __test.minimumCoinSpotMtfHistoryRevision({ lastScanAt: "2026-11-25T08:00:00.000Z", historySyncConsistency: {
   status: "CONSISTENT_IN_MEMORY_SNAPSHOT", historyLastSyncAt: minimum.lastSyncAt,
+  strategyLastSyncAt: "2026-11-25T07:00:00.000Z", historyNextDate: minimum.nextDate,
+  strategyNextDate: minimum.nextDate
+ }}), /conflicting history revisions/);
+ assert.throws(() => __test.minimumCoinSpotMtfHistoryRevision({ lastScanAt: "2026-11-25T07:00:00.000Z", historySyncConsistency: {
+  status: "CONSISTENT_IN_MEMORY_SNAPSHOT", historyLastSyncAt: "2026-11-25T08:00:00.000Z",
+  strategyLastSyncAt: "2026-11-25T08:00:00.000Z", historyNextDate: minimum.nextDate,
+  strategyNextDate: minimum.nextDate
+ }}), /future history revision/);
+ assert.throws(() => __test.minimumCoinSpotMtfHistoryRevision({ lastScanAt: "2026-11-25T08:00:00.000Z", historySyncConsistency: {
+  status: "BLOCKED_SYNC_ERROR", historyLastSyncAt: minimum.lastSyncAt,
   strategyLastSyncAt: "2026-11-25T07:00:00.000Z", historyNextDate: minimum.nextDate,
   strategyNextDate: minimum.nextDate
  }}), /conflicting history revisions/);
