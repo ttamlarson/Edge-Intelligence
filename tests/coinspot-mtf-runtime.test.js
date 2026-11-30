@@ -9,6 +9,36 @@ function kvStore() {
  return {values,binding:{get:async key=>values.get(key)??null,put:async(key,value)=>values.set(key,value)}};
 }
 
+test("CoinSpot history revision guard rejects stale or malformed persisted KV snapshots", () => {
+ const minimum = { lastSyncAt: "2026-11-25T07:30:00.000Z", nextDate: "2026-07-29" };
+ const matching = { lastSyncAt: minimum.lastSyncAt, nextDate: minimum.nextDate };
+ const newerTimestamp = { lastSyncAt: "2026-11-25T08:00:00.000Z", nextDate: "2026-07-29" };
+ const newerCursor = { lastSyncAt: minimum.lastSyncAt, nextDate: "2026-07-30" };
+ const staleTimestamp = { lastSyncAt: "2026-11-25T07:00:00.000Z", nextDate: "2026-07-29" };
+ const staleCursor = { lastSyncAt: "2026-11-25T08:00:00.000Z", nextDate: "2026-07-28" };
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(matching, minimum).status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerTimestamp, minimum).status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(newerCursor, minimum).status, "VALIDATED");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(staleTimestamp, minimum).status, "STALE");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(staleCursor, minimum).status, "STALE");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard({ nextDate: "2026-07-29" }, minimum).status, "UNVERIFIABLE");
+ assert.equal(__test.coinSpotMtfHistoryRevisionGuard(matching, null).status, "NOT_REQUIRED");
+ const statusSnapshot = { historySyncConsistency: {
+  status: "CONSISTENT_IN_MEMORY_SNAPSHOT",
+  historyLastSyncAt: minimum.lastSyncAt,
+  strategyLastSyncAt: minimum.lastSyncAt,
+  historyNextDate: minimum.nextDate,
+  strategyNextDate: minimum.nextDate
+ }};
+ assert.deepEqual(__test.minimumCoinSpotMtfHistoryRevision(statusSnapshot), minimum);
+ assert.throws(() => __test.minimumCoinSpotMtfHistoryRevision({ historySyncConsistency: {
+  status: "CONSISTENT_IN_MEMORY_SNAPSHOT", historyLastSyncAt: minimum.lastSyncAt,
+  strategyLastSyncAt: "2026-11-25T07:00:00.000Z", historyNextDate: minimum.nextDate,
+  strategyNextDate: minimum.nextDate
+ }}), /conflicting history revisions/);
+});
+
+
 function attachTrackedHistory(dailyCandles, fourHourCandles, { dailyOverrides = {}, trackedOverrides = {} } = {}) {
  const fourHourCounts = new Map();
  const fourHourByDay = new Map();
@@ -223,6 +253,73 @@ test("paper runner uses the exact in-memory history snapshot returned by its syn
   assert.equal(result.historySyncConsistency.historyLastSyncAt,"2026-11-25T08:00:00.000Z");
   assert.equal(result.historySyncConsistency.strategyLastSyncAt,"2026-11-25T08:00:00.000Z");
   assert.equal(Object.hasOwn(result.historySync,"historyState"),false,"internal history state must not be persisted in the public status snapshot");
+  assert.equal(result.paperOnly,true);
+  assert.equal(result.liveTradingEnabled,false);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("paper runner blocks a stale persisted history revision while retaining fresh protective quotes", async () => {
+ const kv=kvStore(), originalFetch=globalThis.fetch, calls=[];
+ const now="2026-11-25T08:00:00.000Z";
+ const account=createMtfPaperAccount(now);
+ const expectedLastSyncAt="2026-11-25T07:30:00.000Z";
+ const expectedNextDate="2026-07-29";
+ const statusSnapshot={
+  ...account,
+  status:"COLLECTING_LIVE_DAY",
+  lastScanAt:now,
+  historySyncConsistency:{
+   status:"CONSISTENT_IN_MEMORY_SNAPSHOT",
+   historyLastSyncAt:expectedLastSyncAt,
+   strategyLastSyncAt:expectedLastSyncAt,
+   historyNextDate:expectedNextDate,
+   strategyNextDate:expectedNextDate
+  }
+ };
+ const staleHistory={
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",
+  status:"COLLECTING_LIVE_DAY",
+  startedAt:now,
+  nextDate:"2026-07-28",
+  lastSyncAt:"2026-11-25T07:00:00.000Z",
+  markets:{
+   BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}
+  },
+  liveTradingEnabled:false
+ };
+ const historyKey="coinspot-mtf-history-global-v1";
+ const historyRaw=JSON.stringify(staleHistory);
+ kv.values.set(historyKey,historyRaw);
+ kv.values.set("coinspot-mtf-paper-global-v1",JSON.stringify(account));
+ kv.values.set("coinspot-mtf-paper-status-global-v1",JSON.stringify(statusSnapshot));
+ globalThis.fetch=async(url)=>{
+  const target=String(url);
+  calls.push(target);
+  if(target.includes("/pubapi/v2/latest/")){
+   return new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:101,last:100.5}}),{status:200,headers:{"Content-Type":"application/json"}});
+  }
+  throw new Error("Unexpected CoinSpot history request after a stale KV revision: "+target);
+ };
+ try{
+  const result=await __test.runCoinSpotMtfPaper({
+   EDGE_KV:kv.binding,
+   COINSPOT_READONLY_KEY:"test-key",
+   COINSPOT_READONLY_SECRET:"test-secret",
+   OPENAI_API_KEY:""
+  },now,1);
+  assert.equal(result.historyRevisionGuard.status,"STALE");
+  assert.equal(result.historySyncConsistency.status,"BLOCKED_STALE_PERSISTED_HISTORY");
+  assert.match(result.lastError,/older than the last confirmed paper status revision/);
+  assert.equal(kv.values.get(historyKey),historyRaw,"stale history must not be overwritten or advanced");
+  assert.equal(calls.filter(url=>url.includes("/pubapi/v2/latest/")).length,2,"fresh quotes remain available for protective position management");
+  assert.equal(calls.some(url=>url.endsWith("/status")||url.endsWith("/orders/market/completed")),false,"stale history must be rejected before authenticated historical requests");
+  assert.equal(result.markets.length,2);
+  assert.ok(result.markets.every(market=>market.signalStatus==="DATA_OR_SYNC_WARNING"));
+  assert.equal(result.cashAud,100);
+  assert.equal(result.equityAud,100);
+  assert.equal(result.openPosition,null);
+  assert.equal(result.closedTrades.length,0);
   assert.equal(result.paperOnly,true);
   assert.equal(result.liveTradingEnabled,false);
  }finally{globalThis.fetch=originalFetch;}
