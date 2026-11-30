@@ -8,7 +8,7 @@ const signalAt = "2026-11-26T04:00:00.000Z";
 const now = "2026-11-26T09:00:00.000Z";
 
 function validCandidate() {
-  const bid = 100000, ask = 100100;
+  const bid = 100, ask = 100.1;
   return {
     coin: "BTC", pair: "BTC/AUD",
     quote: { pair: "BTC/AUD", bid, ask, last: 100050, spreadBps: (ask - bid) / ((ask + bid) / 2) * 10000, retrievedAt: openedAt },
@@ -23,16 +23,16 @@ function validCandidate() {
       unverifiedDailyDays: 0, unverifiedFourHourDays: 0,
       signalWindowStatus: "READY_WITH_CONFIRMED_ZERO_TRADE_GAP",
       indicatorFourHourHistoryMode: "FULL_VALIDATED_HISTORY",
-      lastCompletedFourHourAt: signalAt, lastCompletedFourHourClose: 100000
+      lastCompletedFourHourAt: signalAt, lastCompletedFourHourClose: 100
     },
     signal: {
       strategy: "EDGE_MTF_DONCHIAN_ENSEMBLE_V1", status: "BUY_CANDIDATE_PAPER_ONLY",
       signalAt, entryModel: "DONCHIAN_BREAKOUT", triggerModel: "DONCHIAN_BREAKOUT", marketRegime: "BULLISH",
       indicators: {
-        dailyClose: 100000, dailyEma100: 99000, dailyTrendDistancePct: (100000 / 99000 - 1) * 100,
-        fourHourClose: 100000, fourHourEma50: 100100, fourHourEma200: 100000, fourHourTrendSpreadPct: 0.1,
-        longTrendSlopePct: 0.05, breakoutVotes: 3, atr20: 1000, atrPct: 1,
-        fourHourActualCandles: 420, spreadBps: 100 / 100050 * 10000
+        dailyClose: 100, dailyEma100: 99, dailyTrendDistancePct: (100 / 99 - 1) * 100,
+        fourHourClose: 100, fourHourEma50: 100.1, fourHourEma200: 100, fourHourTrendSpreadPct: 0.1,
+        longTrendSlopePct: 0.05, breakoutVotes: 3, atr20: 1, atrPct: 1,
+        fourHourActualCandles: 420, spreadBps: 0.1 / 100.05 * 10000
       },
       risk: {
         initialStopDistance: 2500, stopReference: "actual_next_executable_fill_minus_2.5_ATR",
@@ -109,7 +109,7 @@ test("new MTF paper entries fail closed without a valid LOW_CONCERN AI review; e
     assert.equal(aiCalls, 1);
 
     const changed = validCandidate();
-    changed.quote.ask = 100200; changed.quote.last = 100100;
+    changed.quote.ask = 100.2; changed.quote.last = 100.1;
     changed.quote.spreadBps = (changed.quote.ask - changed.quote.bid) / ((changed.quote.ask + changed.quote.bid) / 2) * 10000;
     globalThis.fetch = async (url, options = {}) => {
       aiCalls++; requestBody = JSON.parse(options.body); return response("LOW_CONCERN");
