@@ -120,6 +120,7 @@ test("new MTF paper entries fail closed without a valid LOW_CONCERN AI review; e
     const changed = validCandidate();
     changed.quote.ask = 100.2; changed.quote.last = 100.1;
     changed.quote.spreadBps = (changed.quote.ask - changed.quote.bid) / ((changed.quote.ask + changed.quote.bid) / 2) * 10000;
+    changed.signal.indicators.spreadBps = changed.quote.spreadBps;
     globalThis.fetch = async (url, options = {}) => {
       aiCalls++; requestBody = JSON.parse(options.body); return response("LOW_CONCERN");
     };
