@@ -454,6 +454,7 @@ test("CoinSpot paper runner stops after an incomplete history chunk instead of r
   const probeStartMs = Date.parse(probeDate + "T00:00:00.000Z");
   const probeMidpointMs = probeStartMs + 12 * 60 * 60 * 1000;
   const probeEndMs = probeStartMs + 24 * 60 * 60 * 1000;
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
   store.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY",
     status: "BACKFILLING",
