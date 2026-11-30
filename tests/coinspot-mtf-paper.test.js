@@ -1065,7 +1065,7 @@ test("accepts consistent Donchian and pullback-reclaim paper candidates", () => 
  assert.ok(breakout.openPosition);
  assert.equal(breakout.openPosition.entryModel,"DONCHIAN_BREAKOUT");
  const pullback = processMtfPaperAccount(createMtfPaperAccount(now), {
-  markets:[candidate("ETH","2026-11-25T04:00:00.000Z",2500,"PULLBACK_RECLAIM")],now
+  markets:[candidate("ETH","2026-11-25T04:00:00.000Z",100000,"PULLBACK_RECLAIM")],now
  });
  assert.ok(pullback.openPosition);
  assert.equal(pullback.openPosition.entryModel,"PULLBACK_RECLAIM");
