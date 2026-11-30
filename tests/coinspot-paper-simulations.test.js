@@ -23,7 +23,12 @@ function validCandidate() {
       unverifiedDailyDays: 0, unverifiedFourHourDays: 0,
       signalWindowStatus: "READY_WITH_CONFIRMED_ZERO_TRADE_GAP",
       indicatorFourHourHistoryMode: "FULL_VALIDATED_HISTORY",
-      lastCompletedFourHourAt: signalAt, lastCompletedFourHourClose: 100
+      entryEvidenceVersion: 1,
+      lastCompletedDailyAt: "2026-11-25T00:00:00.000Z", lastCompletedDailyClose: 100,
+      lastCompletedFourHourAt: signalAt, lastCompletedFourHourOpen: 99.9, lastCompletedFourHourClose: 100,
+      previousFourHourAt: new Date(Date.parse(signalAt) - 4 * 60 * 60 * 1000).toISOString(),
+      previousFourHourClose: 100,
+      breakoutPriorHighs: [{lookback:20,priorHigh:99},{lookback:55,priorHigh:98},{lookback:100,priorHigh:97}]
     },
     signal: {
       strategy: "EDGE_MTF_DONCHIAN_ENSEMBLE_V1", status: "BUY_CANDIDATE_PAPER_ONLY",
