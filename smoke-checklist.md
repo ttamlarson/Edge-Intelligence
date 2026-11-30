@@ -374,3 +374,12 @@
 - [x] The signal's 20/55/100 Donchian prior highs must match values reconstructed from validated indicator candles.
 - [x] Mismatched, missing, stale or future daily/4-hour anchors fail closed before ranking, sizing or paper entry.
 - [x] Confirmed zero-trade gaps remain supported for Donchian breakouts; pullback reclaim still requires an adjacent prior candle.
+
+
+## 2026-11-30 CoinSpot strict timestamp and candle storage checks
+
+- [x] Known timezone offsets through exactly +14:00/-14:00 normalize to the same UTC instant.
+- [x] Offsets beyond ±14:00, offsets beyond 14:00 with non-zero minutes, and unknown `-00:00` timestamps are rejected.
+- [x] Candle merge rejects offset-form timestamps and non-canonical UTC spellings before cache persistence.
+- [x] Regression tests cover the accepted maximum offset and malformed offset/candle cases.
+- [ ] Post-merge Worker deployment and actual scheduled scan verification pending CI and production deployment.

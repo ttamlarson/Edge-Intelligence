@@ -96,6 +96,16 @@ test("requires explicit ISO-8601 timezone and rejects ambiguous or invalid CoinS
   payload: { status: "ok", buyorders: [{ ...base, solddate: "2026-11-24T10:10:00+10:00" }], sellorders: [] }
  });
  assert.equal(offset[0].timestamp, utc[0].timestamp);
+ const maximumKnownOffset = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [{ ...base, solddate: "2026-11-24T14:10:00+14:00" }], sellorders: [] }
+ });
+ assert.equal(maximumKnownOffset[0].timestamp, utc[0].timestamp);
+ const minimumKnownOffset = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [{ ...base, solddate: "2026-11-23T10:10:00-14:00" }], sellorders: [] }
+ });
+ assert.equal(minimumKnownOffset[0].timestamp, utc[0].timestamp);
  for (const solddate of [
   "2026-11-24T00:10:00",
   "2026-11-24 00:10:00Z",
@@ -103,7 +113,10 @@ test("requires explicit ISO-8601 timezone and rejects ambiguous or invalid CoinS
   "11/24/2026 00:10:00",
   "2026-02-30T00:10:00Z",
   "2026-11-24T24:00:00Z",
-  "2026-11-24T00:10:00+25:00",
+  "2026-11-24T00:10:00+14:01",
+  "2026-11-24T00:10:00+15:00",
+  "2026-11-24T00:10:00+23:00",
+  "2026-11-24T00:10:00-00:00",
   "2026-11-24T00:10:00.1234Z",
   "not-a-date",
   1795488600000
@@ -184,12 +197,12 @@ test("aggregates native CoinSpot trades into 4h and daily OHLCV without filling 
 test("merges updates by candle timestamp and keeps the newest bounded history",()=>{
  const base={open:1,high:2,low:1,close:2,volume:1};
  const merged=mergeCoinSpotCandles(
-  [{...base,timestamp:"2026-11-23T00:00:00Z"},{...base,timestamp:"2026-11-24T00:00:00Z"}],
-  [{...base,high:3,close:3,timestamp:"2026-11-24T00:00:00Z"},{...base,timestamp:"2026-11-25T00:00:00Z"}],2
+  [{...base,timestamp:"2026-11-23T00:00:00.000Z"},{...base,timestamp:"2026-11-24T00:00:00.000Z"}],
+  [{...base,high:3,close:3,timestamp:"2026-11-24T00:00:00.000Z"},{...base,timestamp:"2026-11-25T00:00:00.000Z"}],2
  );
  assert.equal(merged.length,2);
  assert.equal(merged[0].close,3);
- assert.equal(merged[1].timestamp,"2026-11-25T00:00:00Z");
+ assert.equal(merged[1].timestamp,"2026-11-25T00:00:00.000Z");
 });
 
 
@@ -202,6 +215,8 @@ test("rejects malformed or non-executable candles before merging cached history"
  const invalid = [
   ["numeric timestamp",{...valid,timestamp:1795392000000}],
   ["timezone-less timestamp",{...valid,timestamp:"2026-11-23 00:00:00"}],
+  ["non-canonical UTC timestamp",{...valid,timestamp:"2026-11-23T00:00:00Z"}],
+  ["offset timestamp",{...valid,timestamp:"2026-11-23T10:00:00.000+10:00"}],
   ["impossible calendar date",{...valid,timestamp:"2026-02-30T00:00:00.000Z"}],
   ["high below open/close",{...valid,high:10.5}],
   ["low above open/close",{...valid,low:11.5}],
