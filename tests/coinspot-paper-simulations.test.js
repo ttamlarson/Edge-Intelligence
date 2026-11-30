@@ -30,9 +30,13 @@ function validCandidate() {
       signalAt, entryModel: "DONCHIAN_BREAKOUT", triggerModel: "DONCHIAN_BREAKOUT", marketRegime: "BULLISH",
       indicators: {
         dailyClose: 100, dailyEma100: 99, dailyTrendDistancePct: (100 / 99 - 1) * 100,
-        fourHourClose: 100, fourHourEma20: 100, fourHourEma50: 100.1, fourHourEma200: 100, fourHourTrendSpreadPct: 0.1,
-        longTrendSlopePct: 0.05, breakoutVotes: 3, atr20: 1, atrPct: 1,
-        fourHourActualCandles: 420, spreadBps: 0.1 / 100.05 * 10000
+        fourHourOpen: 99.9, fourHourClose: 100, fourHourEma20: 100,
+        previousFourHourAt: new Date(Date.parse(signalAt) - 4 * 60 * 60 * 1000).toISOString(),
+        previousFourHourClose: 100, previousFourHourEma20: 99.9,
+        fourHourEma50: 100.1, fourHourEma200: 100, fourHourEma200Prior: 100 / 1.0005,
+        fourHourTrendSpreadPct: 0.1, longTrendSlopePct: 0.05, breakoutVotes: 3,
+        breakoutLevels: [{lookback:20,priorHigh:99},{lookback:55,priorHigh:98},{lookback:100,priorHigh:97}],
+        atr20: 1, atrPct: 1, fourHourActualCandles: 420, spreadBps: 0.1 / 100.05 * 10000
       },
       risk: {
         initialStopDistance: 2.5, stopReference: "actual_next_executable_fill_minus_2.5_ATR",
