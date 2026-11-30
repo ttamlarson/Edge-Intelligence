@@ -987,3 +987,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Paper ledger at the verified scan remains A$100 starting capital/cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, A$0 fees, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
 - Risk controls remain unchanged: 0.5% equity risk, 25% maximum allocation, 0.1% fees per side, 15 bps slippage per side, 50 bps maximum entry spread, A$3 daily loss cap, 2.5 ATR initial stop, 3 ATR trailing stop and 30-day maximum holding period. Paper-only true, live trading false, CoinSpot credentials read-only; no real orders, cancellations, withdrawals or transfers were submitted and no live-trading safety flags changed.
 - Next authenticated provider reconciliation remains due around `2026-11-30T13:15:37Z`. Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because an authenticated owner browser session was unavailable.
+
+## 2026-11-30 — Fail closed on missing or malformed CoinSpot MTF cron timestamps
+
+- The scheduler previously fell back to the current wall-clock minute when `ScheduledEvent.scheduledTime` was absent or non-numeric. That fallback could start a CoinSpot history scan in an unintended slot and undermine the explicit :00 reservation/subrequest isolation.
+- Require the Cloudflare event timestamp to be a positive safe-integer millisecond value aligned exactly to a UTC minute. Missing, string-valued, non-finite, fractional, out-of-range and second-offset timestamps are ignored; no wall-clock fallback remains.
+- Add a deterministic regression that fixes the wall clock to an eligible :05 minute and proves an event without `scheduledTime` still fails closed, plus malformed timestamp boundary cases.
+- Paper-only scope and all live-trading safety flags, read-only CoinSpot credentials, entry thresholds, fees, slippage, sizing, stops and daily-loss limits remain unchanged. No exchange order, cancellation, withdrawal or transfer path is added.
+- CI and production deployment verification pending.
