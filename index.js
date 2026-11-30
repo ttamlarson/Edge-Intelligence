@@ -2963,10 +2963,15 @@ function sanitizeCoinSpotMtfErrorMessage(error, env = {}) {
 
 function isCoinSpotMtfScheduleSlot(event, env) {
   if (!env.EDGE_KV || !env.COINSPOT_READONLY_KEY || !env.COINSPOT_READONLY_SECRET) return false;
-  const scheduledTime = Number(event?.scheduledTime);
-  const minute = Number.isFinite(scheduledTime)
-    ? new Date(scheduledTime).getUTCMinutes()
-    : new Date().getUTCMinutes();
+  // Cloudflare ScheduledEvent.scheduledTime is the authoritative cron cursor.
+  // Never substitute wall-clock time: an absent or malformed event must not
+  // start an MTF scan in a slot reserved for another scheduled engine.
+  const scheduledTime = event?.scheduledTime;
+  if (typeof scheduledTime !== "number" || !Number.isSafeInteger(scheduledTime) ||
+      scheduledTime <= 0 || scheduledTime % 60_000 !== 0) return false;
+  const date = new Date(scheduledTime);
+  if (!Number.isFinite(date.getTime())) return false;
+  const minute = date.getUTCMinutes();
   // Other scheduled engines share this Worker invocation's subrequest budget.
   // Reserve :00 for them; run the bounded CoinSpot MTF backfill every five minutes.
   return minute > 0 && minute % 5 === 0;
