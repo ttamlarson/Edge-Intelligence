@@ -382,4 +382,7 @@
 - [x] Offsets beyond ±14:00, offsets beyond 14:00 with non-zero minutes, and unknown `-00:00` timestamps are rejected.
 - [x] Candle merge rejects offset-form timestamps and non-canonical UTC spellings before cache persistence.
 - [x] Regression tests cover the accepted maximum offset and malformed offset/candle cases.
-- [ ] Post-merge Worker deployment and actual scheduled scan verification pending CI and production deployment.
+- [x] Post-merge production verification completed: Worker v228 (`f64a36bf-9de6-4897-b20d-4ae666c624b9`) ran the scheduled MTF scan at `2026-11-30T06:10:37.307Z` with outcome `ok`, 4,177 ms wall time, 59 ms CPU and two read-only history requests.
+- [x] BTC/AUD and ETH/AUD history batches completed with zero partial records and zero pending windows; signal windows contain 240 actual validated four-hour candles (BTC contiguous; ETH one independently reconciled zero-trade interval).
+- [x] Paper account/status/history KV clocks converged on the same scan timestamp; ledger remains A$100 cash/equity, A$0 P&L, zero positions/trades, paper-only true and live trading false.
+- [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains pending an authenticated owner browser session.
