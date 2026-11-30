@@ -356,3 +356,77 @@ test("does not derive lifetime realised P&L from a capped ledger when its cumula
   assert.equal(p.netPnlAud,null);
   assert.equal(p.asOfSnapshotStatus,"INCOMPLETE_ACCOUNT_TOTALS");
 });
+
+
+test("withholds headline performance when cash does not reconcile to starting capital plus realised P&L", () => {
+  const account = {
+    ...base,
+    cashAud: 99,
+    equityAud: 99,
+    realizedPnlAud: 0,
+    unrealizedPnlAud: 0
+  };
+  const p = calculateMtfPaperPerformance(account, now);
+  assert.equal(p.invalidAccountTotals, false);
+  assert.equal(p.accountBalanceReconciliationAvailable, true);
+  assert.equal(p.invalidAccountReconciliation, true);
+  assert.equal(p.performanceDataIntegrityStatus, "ACCOUNT_BALANCE_RECONCILIATION_FAILED");
+  assert.equal(p.asOfSnapshotStatus, "INCONSISTENT_ACCOUNT_BALANCES");
+  assert.equal(p.equityAud, null);
+  assert.equal(p.realizedPnlAud, null);
+  assert.equal(p.unrealizedPnlAud, null);
+  assert.equal(p.netPnlAud, null);
+  assert.equal(p.returnPct, null);
+  assert.equal(p.feesPaidAud, null);
+  assert.equal(p.feesPaidComplete, false);
+});
+
+test("withholds headline performance when equity does not reconcile to cash and unrealised P&L", () => {
+  const account = {
+    ...base,
+    cashAud: 100,
+    equityAud: 99,
+    realizedPnlAud: 0,
+    unrealizedPnlAud: 0
+  };
+  const p = calculateMtfPaperPerformance(account, now);
+  assert.equal(p.invalidAccountReconciliation, true);
+  assert.equal(p.equityAud, null);
+  assert.equal(p.netPnlAud, null);
+  assert.equal(p.performanceDataIntegrityStatus, "ACCOUNT_BALANCE_RECONCILIATION_FAILED");
+});
+
+test("reconciles cash, open-position entry cost and unrealised P&L for a valid paper position", () => {
+  const open = openPosition({quantity:0.2,entryPrice:100});
+  const cashAud = roundMoney(100 - open.entryCost);
+  const unrealizedPnlAud = -0.5;
+  const equityAud = roundMoney(cashAud + open.entryCost + unrealizedPnlAud);
+  const p = calculateMtfPaperPerformance({
+    ...base,
+    cashAud,
+    equityAud,
+    realizedPnlAud:0,
+    unrealizedPnlAud,
+    openPosition:open
+  }, now);
+  assert.equal(p.accountBalanceReconciliationAvailable, true);
+  assert.equal(p.invalidAccountReconciliation, false);
+  assert.equal(p.performanceDataIntegrityStatus, "VALIDATED_RETAINED_CLOSES");
+  assert.equal(p.equityAud, equityAud);
+  assert.equal(p.netPnlAud, unrealizedPnlAud);
+  assert.equal(p.feesPaidAud, open.entryFeeAud);
+  assert.equal(p.feesPaidComplete, true);
+});
+
+test("rejects nonzero unrealised P&L when no paper position exists", () => {
+  const p = calculateMtfPaperPerformance({
+    ...base,
+    cashAud:100,
+    equityAud:99,
+    realizedPnlAud:0,
+    unrealizedPnlAud:-1
+  }, now);
+  assert.equal(p.invalidAccountReconciliation, true);
+  assert.equal(p.equityAud, null);
+  assert.equal(p.unrealizedPnlAud, null);
+});

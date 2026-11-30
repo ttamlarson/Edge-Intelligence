@@ -158,6 +158,28 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   const equity = incompleteAsOfLedger ? null : account.equityAud;
   const startingCapital = positiveFinite(account?.startingCapitalAud)
     ? account.startingCapitalAud : null;
+  // Reconcile the raw cash ledger to cumulative realised P&L and the equity
+  // mark to cash, open-position cost basis and unrealised P&L. The persisted
+  // account validator enforces the same invariant; repeat it here so malformed
+  // snapshots cannot display plausible but contradictory headline performance.
+  const accountBalanceReconciliationAvailable = !incompleteAsOfLedger &&
+    hasOwnAccountField("cashAud") && startingCapital !== null &&
+    realized !== null && unrealized !== null;
+  const expectedCashBasis = accountBalanceReconciliationAvailable
+    ? round(account.cashAud + (openPosition ? openPosition.entryCost : 0)) : null;
+  const expectedCapitalBasis = accountBalanceReconciliationAvailable
+    ? round(startingCapital + realized) : null;
+  const expectedEquity = accountBalanceReconciliationAvailable
+    ? round(account.cashAud + (openPosition ? openPosition.entryCost : 0) + unrealized) : null;
+  const invalidAccountReconciliation = accountBalanceReconciliationAvailable && (
+    Math.abs(expectedCashBasis - expectedCapitalBasis) > 0.03 ||
+    Math.abs(account.equityAud - expectedEquity) > 0.03 ||
+    (!openPosition && Math.abs(unrealized) > 0.02)
+  );
+  const accountSnapshotIncomplete = incompleteAsOfLedger || invalidAccountReconciliation;
+  const headlineRealized = accountSnapshotIncomplete ? null : realized;
+  const headlineUnrealized = accountSnapshotIncomplete ? null : unrealized;
+  const headlineEquity = accountSnapshotIncomplete ? null : equity;
   // A capped or as-of-inconsistent retained ledger cannot prove a complete rolling window.
   const rollingWindowsComplete = !tradeHistoryAtLimit && !invalidClosedTradeCollection &&
     !hasInvalidCloseEvidence && !hasFutureCloseEvidence && !invalidOpenPositionCostEvidence;
@@ -168,7 +190,7 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
   // An open position has already incurred its entry fee even though its exit
   // fee is not yet known. Include that paid fee only when the open fill reconciles
   // to the configured fee and slippage model.
-  const feesPaidComplete = !incompleteAsOfLedger && !tradeHistoryAtLimit;
+  const feesPaidComplete = !accountSnapshotIncomplete && !tradeHistoryAtLimit;
   const fees = feesPaidComplete
     ? validTrades.reduce((sum, trade) => sum + trade.entryFeeAud + trade.exitFeeAud, 0) +
       (openPosition ? openPosition.entryFeeAud : 0)
@@ -216,12 +238,12 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
     paperTradeFeedback,
     currency: "AUD",
     startingCapitalAud: startingCapital === null ? null : round(startingCapital),
-    equityAud: equity === null ? null : round(equity),
-    realizedPnlAud: realized === null ? null : round(realized),
-    unrealizedPnlAud: unrealized === null ? null : round(unrealized),
-    netPnlAud: realized === null || unrealized === null ? null : round(realized + unrealized),
-    returnPct: equity !== null && startingCapital !== null && startingCapital > 0
-      ? round((equity / startingCapital - 1) * 100) : null,
+    equityAud: headlineEquity === null ? null : round(headlineEquity),
+    realizedPnlAud: headlineRealized === null ? null : round(headlineRealized),
+    unrealizedPnlAud: headlineUnrealized === null ? null : round(headlineUnrealized),
+    netPnlAud: headlineRealized === null || headlineUnrealized === null ? null : round(headlineRealized + headlineUnrealized),
+    returnPct: headlineEquity !== null && startingCapital !== null && startingCapital > 0
+      ? round((headlineEquity / startingCapital - 1) * 100) : null,
     closedTrades: validTrades.length,
     retainedClosedTradeRecords: trades.length,
     closedTradeStatisticsAvailable,
@@ -231,14 +253,18 @@ export function calculateMtfPaperPerformance(account, now = new Date()) {
       : invalidClosedTradeCount > 0 ? "INVALID_RETAINED_CLOSES_EXCLUDED"
       : futureClosedTradeCount > 0 ? "FUTURE_DATED_CLOSES_EXCLUDED"
         : invalidOpenPositionCostEvidence ? "INVALID_OPEN_POSITION_COSTS"
-      : invalidAccountTotals ? "INVALID_ACCOUNT_TOTALS" : "VALIDATED_RETAINED_CLOSES",
+      : invalidAccountTotals ? "INVALID_ACCOUNT_TOTALS"
+        : invalidAccountReconciliation ? "ACCOUNT_BALANCE_RECONCILIATION_FAILED" : "VALIDATED_RETAINED_CLOSES",
     asOfSnapshotStatus: invalidClosedTradeCollection ? "INCOMPLETE_CLOSED_TRADE_COLLECTION"
       : invalidClosedTradeCount > 0 ? "INCOMPLETE_INVALID_CLOSES" :
       futureClosedTradeCount > 0 ? "INCOMPLETE_FUTURE_CLOSES"
         : invalidOpenPositionCostEvidence ? "INCOMPLETE_OPEN_POSITION_COSTS"
-        : invalidAccountTotals ? "INCOMPLETE_ACCOUNT_TOTALS" : "CURRENT",
+        : invalidAccountTotals ? "INCOMPLETE_ACCOUNT_TOTALS"
+          : invalidAccountReconciliation ? "INCONSISTENT_ACCOUNT_BALANCES" : "CURRENT",
     invalidOpenPositionCostEvidence,
     invalidAccountTotals,
+    invalidAccountReconciliation,
+    accountBalanceReconciliationAvailable,
     invalidAccountTotalFields,
     invalidClosedTradeCollection,
     tradeHistoryAtLimit,
