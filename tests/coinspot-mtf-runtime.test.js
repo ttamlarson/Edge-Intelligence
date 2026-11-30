@@ -861,6 +861,140 @@ test("CoinSpot refuses to advance a historical date when non-empty rows fail tra
 });
 
 
+test("mixed valid and malformed BTC/ETH history rows block paper entry without committing the affected market", async () => {
+ const originalFetch = globalThis.fetch;
+ const now = "2026-11-25T23:59:00.000Z";
+ try {
+  for (const targetCoin of ["BTC", "ETH"]) {
+   const kv = kvStore();
+   const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
+   const dailyCandles = [{
+    timestamp: "2026-11-24T00:00:00.000Z",
+    open: 100, high: 101, low: 99, close: 100.5, volume: 2, tradeCount: 2
+   }];
+   const fourHourCandles = [{
+    timestamp: "2026-11-24T20:00:00.000Z",
+    open: 100, high: 101, low: 99, close: 100.5, volume: 1, tradeCount: 1
+   }];
+   const initialMarket = (tradesFetched) => ({
+    dailyCandles: structuredClone(dailyCandles),
+    fourHourCandles: structuredClone(fourHourCandles),
+    tradesFetched,
+    tradesFetchedBase: 0,
+    tradesFetchedByDate: { "2026-11-24": tradesFetched },
+    lastHistoryDate: "2026-11-24",
+    lastSyncAt: "2026-11-24T23:55:00.000Z"
+   });
+   const initialHistory = {
+    mode: "COINSPOT_AUD_RESEARCH_ONLY",
+    status: "BACKFILLING",
+    startedAt: "2026-07-28T00:00:00.000Z",
+    nextDate: "2026-11-25",
+    lastProcessedDate: "2026-11-24",
+    lastBatchDate: "2026-11-24",
+    lastSyncAt: "2026-11-24T23:55:00.000Z",
+    lastBatch: [],
+    providerProbe,
+    lastProviderProbeAt: now,
+    liveTradingEnabled: false,
+    markets: {
+     BTC: initialMarket(17),
+     ETH: initialMarket(9)
+    }
+   };
+   kv.values.set("coinspot-mtf-history-global-v1", JSON.stringify(initialHistory));
+   const historyCalls = [];
+   globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.endsWith("/orders/market/completed")) {
+     const body = JSON.parse(options.body || "{}");
+     historyCalls.push(body.cointype);
+     if (body.cointype === targetCoin) {
+      return new Response(JSON.stringify({
+       status: "ok",
+       buyorders: [
+        { market: targetCoin + "/AUD", solddate: "2026-11-25T10:00:00.000Z", rate: "100", amount: "1", total: "100" },
+        { market: targetCoin + "/AUD", solddate: "2026-11-25T11:00:00.000Z", rate: "not-a-price", amount: "1", total: "100" }
+       ],
+       sellorders: []
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+     }
+     return new Response(JSON.stringify({ status: "ok", buyorders: [], sellorders: [] }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+     });
+    }
+    if (target.includes("/pubapi/v2/latest/")) {
+     return new Response(JSON.stringify({ status: "ok", prices: { bid: 100, ask: 101, last: 100.5 } }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+     });
+    }
+    if (target.includes("/pubapi/v2/orders/completed/")) {
+     return new Response(JSON.stringify({ status: "ok", orders: [] }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+     });
+    }
+    if (target.includes("api.openai.com")) {
+     throw new Error("AI review must not run after a CoinSpot history schema mismatch");
+    }
+    throw new Error("Unexpected request in mixed malformed-history test: " + target);
+   };
+
+   const result = await __test.runCoinSpotMtfPaper({
+    EDGE_KV: kv.binding,
+    COINSPOT_READONLY_KEY: "test-readonly-key",
+    COINSPOT_READONLY_SECRET: "test-readonly-secret",
+    OPENAI_API_KEY: "test-openai-key"
+   }, now, 1);
+
+   assert.equal(result.status, "DATA_OR_SYNC_WARNING", targetCoin);
+   assert.match(result.lastError, /COINSPOT_HISTORY_SCHEMA_MISMATCH/, targetCoin);
+   assert.equal(result.historySyncConsistency.status, "BLOCKED_SYNC_ERROR", targetCoin);
+   assert.equal(result.paperOnly, true, targetCoin);
+   assert.equal(result.liveTradingEnabled, false, targetCoin);
+   assert.equal(result.cashAud, 100, targetCoin);
+   assert.equal(result.equityAud, 100, targetCoin);
+   assert.equal(result.realizedPnlAud, 0, targetCoin);
+   assert.equal(result.unrealizedPnlAud, 0, targetCoin);
+   assert.equal(result.dailyLossAud, 0, targetCoin);
+   assert.equal(result.openPosition, null, targetCoin);
+   assert.equal(result.closedTrades.length, 0, targetCoin);
+   assert.ok(result.markets.every(market => market.signalStatus === "DATA_OR_SYNC_WARNING"), targetCoin);
+   assert.ok(result.markets.every(market => market.quoteRetrievedAt === now), targetCoin);
+   assert.ok(result.markets.every(market => market.aiReview === null), targetCoin);
+   assert.ok(result.markets.every(market => market.aiGateStatus === "NOT_REQUIRED"), targetCoin);
+   assert.equal(historyCalls.filter(coin => coin === targetCoin).length, 1, targetCoin);
+
+   const persistedHistory = JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+   const persistedMarket = persistedHistory.markets[targetCoin];
+   assert.equal(persistedHistory.nextDate, "2026-11-25", targetCoin);
+   assert.equal(persistedHistory.lastProcessedDate, "2026-11-24", targetCoin);
+   assert.deepEqual(persistedMarket.dailyCandles, initialHistory.markets[targetCoin].dailyCandles, targetCoin);
+   assert.deepEqual(persistedMarket.fourHourCandles, initialHistory.markets[targetCoin].fourHourCandles, targetCoin);
+   assert.equal(persistedMarket.tradesFetched, initialHistory.markets[targetCoin].tradesFetched, targetCoin);
+   assert.deepEqual(persistedMarket.tradesFetchedByDate, initialHistory.markets[targetCoin].tradesFetchedByDate, targetCoin);
+   assert.equal(persistedHistory.pendingHistorySync.targetDate, "2026-11-25", targetCoin);
+   assert.equal(persistedHistory.pendingHistorySync.coins[targetCoin].complete, false, targetCoin);
+   assert.deepEqual(persistedHistory.pendingHistorySync.coins[targetCoin].trades, [], targetCoin);
+   assert.equal(persistedHistory.pendingHistorySync.coins[targetCoin].rawBuyOrders, 2, targetCoin);
+   assert.equal(persistedHistory.liveTradingEnabled, false, targetCoin);
+
+   const persistedAccount = JSON.parse(kv.values.get("coinspot-mtf-paper-global-v1"));
+   assert.equal(persistedAccount.paperOnly, true, targetCoin);
+   assert.equal(persistedAccount.liveTradingEnabled, false, targetCoin);
+   assert.equal(persistedAccount.cashAud, 100, targetCoin);
+   assert.equal(persistedAccount.equityAud, 100, targetCoin);
+   assert.equal(persistedAccount.openPosition, null, targetCoin);
+   assert.equal(persistedAccount.closedTrades.length, 0, targetCoin);
+   const persistedStatus = JSON.parse(kv.values.get("coinspot-mtf-paper-status-global-v1"));
+   assert.equal(persistedStatus.status, "DATA_OR_SYNC_WARNING", targetCoin);
+   assert.match(persistedStatus.lastError, /COINSPOT_HISTORY_SCHEMA_MISMATCH/, targetCoin);
+  }
+ } finally {
+  globalThis.fetch = originalFetch;
+ }
+});
+
+
 test("CoinSpot refuses to advance a saturated day when epoch sub-day partitions return no history",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const epochMsRequests=[];

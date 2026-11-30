@@ -308,8 +308,8 @@
 
 
 ## CoinSpot MTF mixed malformed history rows
-- [ ] Return one valid and one malformed BTC/AUD or ETH/AUD completed-order row in the same provider response; confirm `COINSPOT_HISTORY_SCHEMA_MISMATCH`, the target UTC date remains pending, and no daily/four-hour candles or trade counts are committed.
-- [ ] Confirm the paper runner reports `DATA_OR_SYNC_WARNING`, blocks new entries and AI review for that scan, and preserves the A$100 paper ledger and all paper-only/live-disabled flags.
+- [x] Return one valid and one malformed BTC/AUD or ETH/AUD completed-order row in the same provider response; confirm `COINSPOT_HISTORY_SCHEMA_MISMATCH`, the target UTC date remains pending, and no daily/four-hour candles or trade counts are committed.
+- [x] Confirm the paper runner reports `DATA_OR_SYNC_WARNING`, blocks new entries and AI review for that scan, and preserves the A$100 paper ledger and all paper-only/live-disabled flags.
 - [ ] Confirm fresh quotes remain available for protective management of an already-open paper position while malformed history blocks entries.
 
 
