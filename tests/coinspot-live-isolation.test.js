@@ -83,7 +83,7 @@ test("production Worker static import and re-export graph excludes isolated live
   for (const [modulePath, source] of workerSources) {
     assert.doesNotMatch(
       source,
-      /COINSPOT_LIVE_API_BASE|signCoinSpotLivePayload|\/my\/(?:buy|sell|withdraw|transfer|send)(?:["'/?]|$)|\/orders\/market\/(?:buy|sell|cancel)(?:["'/?]|$)/i,
+      /COINSPOT_LIVE_API_BASE|signCoinSpotLivePayload|\/my\/(?:buy|sell|withdraw|transfer|send)|\/orders\/market\/(?:buy|sell|cancel)/i,
       `live CoinSpot execution surface found in Worker module ${modulePath}`
     );
   }
