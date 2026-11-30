@@ -378,3 +378,50 @@ test("rejects coercible non-number OHLCV inputs instead of silently normalizing 
     );
   }
 });
+
+test("requires 210 actual four-hour candles while allowing one exactly reconciled zero-trade interval", () => {
+  const { dailyCandles, fourHourCandles } = fixtures();
+  const actualBars = fourHourCandles.slice(10);
+  assert.equal(actualBars.length, 210);
+  const intervalMs = 4 * 60 * 60 * 1000;
+  const gapBars = actualBars.map((candle, index) => ({
+    ...candle,
+    timestamp: new Date(Date.parse(candle.timestamp) + (index >= 100 ? intervalMs : 0)).toISOString()
+  }));
+  const startAt = new Date(Date.parse(actualBars[99].timestamp) + intervalMs).toISOString();
+  const endAt = new Date(Date.parse(startAt) + intervalMs).toISOString();
+  const signal = evaluateEdgeBreakoutSignal({
+    dailyCandles,
+    fourHourCandles: gapBars,
+    confirmedZeroTradeIntervals: [{
+      startAt,
+      endAt,
+      status: "CONFIRMED_NO_TRADES",
+      dailyTradeCount: 5,
+      observedFourHourTradeCount: 5
+    }],
+    asOf: Date.parse(gapBars.at(-1).timestamp) + intervalMs,
+    spreadBps: 10
+  });
+
+  assert.equal(signal.status, "BUY_CANDIDATE_PAPER_ONLY");
+  assert.equal(signal.indicators.fourHourActualCandles, 210);
+  assert.equal(signal.indicators.fourHourElapsedIntervals, 211);
+  assert.equal(signal.indicators.fourHourConfirmedZeroTradeIntervals, 1);
+  assert.equal(gapBars.length, 210, "indicator time adjustment must not add a persisted candle");
+  assert.equal(gapBars.some(candle => candle.timestamp === startAt), false, "the confirmed zero-trade interval remains absent");
+
+  assert.throws(() => evaluateEdgeBreakoutSignal({
+    dailyCandles,
+    fourHourCandles: gapBars.slice(1),
+    confirmedZeroTradeIntervals: [{
+      startAt,
+      endAt,
+      status: "CONFIRMED_NO_TRADES",
+      dailyTradeCount: 5,
+      observedFourHourTradeCount: 5
+    }],
+    asOf: Date.parse(gapBars.at(-1).timestamp) + intervalMs,
+    spreadBps: 10
+  }), /requires between 210/i, "209 actual candles must remain below the readiness floor");
+});
