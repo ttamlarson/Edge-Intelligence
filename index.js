@@ -1769,6 +1769,18 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
       if (["STATUS_SNAPSHOT_AHEAD_OF_LEDGER", "LEDGER_CONTENT_MISMATCH"].includes(consistency.status)) {
         throw new HttpError(409, "CoinSpot MTF status snapshot is newer than or inconsistent with the persisted ledger; no history or ledger writes were attempted.");
       }
+    } else {
+      // The account may have been persisted before a prior scan failed to
+      // write its status snapshot. Without that last-confirmed revision there
+      // is no safe history lower bound, so do not silently treat it as a first run.
+      historyRevisionMetadataError = "CoinSpot MTF paper status snapshot is missing while the persisted ledger exists; history sync and new paper entries are blocked.";
+      historyRevisionMetadataGuard = {
+        status: "UNVERIFIABLE",
+        expectedLastSyncAt: null,
+        expectedNextDate: null,
+        actualLastSyncAt: null,
+        actualNextDate: null
+      };
     }
   }
   // Reject delayed/replayed cron events before they can rewind history cursors
