@@ -698,11 +698,30 @@ test("existing paper positions remain stop-managed while historical candles are 
  }],now});
  assert.ok(opened.openPosition);
  const stop=opened.openPosition.stopPrice;
+ const confirmedRevision = { lastSyncAt: "2026-11-25T07:30:00.000Z", nextDate: "2026-07-29" };
  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
-  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",nextDate:"2026-07-29",liveTradingEnabled:false,
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",nextDate:confirmedRevision.nextDate,
+  lastSyncAt:confirmedRevision.lastSyncAt,liveTradingEnabled:false,
   markets:{BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}}
  }));
  kv.values.set("coinspot-mtf-paper-global-v1",JSON.stringify(opened));
+ kv.values.set("coinspot-mtf-paper-status-global-v1",JSON.stringify({
+  ...opened,status:"COLLECTING_LIVE_DAY",lastScanAt:now,
+  historySyncConsistency:{
+   status:"CONSISTENT_IN_MEMORY_SNAPSHOT",
+   historyLastSyncAt:confirmedRevision.lastSyncAt,
+   strategyLastSyncAt:confirmedRevision.lastSyncAt,
+   historyNextDate:confirmedRevision.nextDate,
+   strategyNextDate:confirmedRevision.nextDate
+  },
+  historyRevisionGuard:{
+   status:"VALIDATED",
+   expectedLastSyncAt:confirmedRevision.lastSyncAt,
+   expectedNextDate:confirmedRevision.nextDate,
+   actualLastSyncAt:confirmedRevision.lastSyncAt,
+   actualNextDate:confirmedRevision.nextDate
+  }
+ }));
  globalThis.fetch=async url=>{
   const target=String(url);
   if(target.includes("/pubapi/v2/latest/"))return new Response(JSON.stringify({status:"ok",prices:{bid:stop*0.95,ask:stop*0.951,last:stop*0.95}}),{status:200,headers:{"Content-Type":"application/json"}});
