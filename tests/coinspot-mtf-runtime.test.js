@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker, { __test } from "../index.js";
 import { createMtfPaperAccount, processMtfPaperAccount } from "../coinspot-mtf-paper.js";
+import { createValidatedCoinSpotProviderProbe } from "./coinspot-mtf-provider-probe-fixture.js";
 
 function kvStore() {
  const values=new Map();
@@ -143,20 +144,11 @@ test("shared CoinSpot public quote parser rejects malformed prices and crossed b
 test("CoinSpot MTF paper runner backfills after a validated provider probe and creates a paper-only AUD ledger",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch,calls=[];
  const now="2026-11-25T08:00:00.000Z";
- const probeMarket=coin=>({
-  coin,
-  readOnlyHistory:{
-   partitionHistory:[
-    {variants:[{format:"epoch"},{format:"epoch-string"},{format:"epoch-ms"}]},
-    {variants:[{format:"epoch"},{format:"epoch-string"},{format:"epoch-ms"}]}
-   ]
-  }
- });
+ const providerProbe=createValidatedCoinSpotProviderProbe(now,{BTC:2,ETH:2});
  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
   mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",startedAt:now,nextDate:"2026-07-28",
   markets:{BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}},
-  providerProbe:{checkedAt:now,readOnlyStatus:"AUTHENTICATED",markets:[probeMarket("BTC"),probeMarket("ETH")]},
-  lastProviderProbeAt:now,liveTradingEnabled:false
+  providerProbe,lastProviderProbeAt:now,liveTradingEnabled:false
  }));
  globalThis.fetch=async(url,options={})=>{
   const target=String(url),method=options.method||"GET",body=options.body?JSON.parse(options.body):null;
@@ -535,17 +527,14 @@ test("CoinSpot backfill uses validated millisecond-epoch partitions when seconds
 
 test("CoinSpot legacy integrity marker rebuilds the entire original 120-day window once",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;
- const variants=[{format:"epoch"},{format:"epoch-string"},{format:"epoch-ms"}];
- const probeMarket=coin=>({coin,pair:coin+"/AUD",readOnlyHistory:{partitionHistory:[
-  {startAt:"2026-11-25T00:00:00.000Z",endAt:"2026-11-25T12:00:00.000Z",variants},
-  {startAt:"2026-11-25T12:00:00.000Z",endAt:"2026-11-26T00:00:00.000Z",variants}
- ]}});
+ const providerProbeAt="2026-11-25T10:15:00.000Z";
+ const providerProbe=createValidatedCoinSpotProviderProbe(providerProbeAt,{BTC:2,ETH:2});
  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
   mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",
   nextDate:"2026-08-20",lastProcessedDate:"2026-08-19",lastBatchDate:"2026-08-19",
   historyIntegrityRewindFrom:"2026-08-20",historyIntegrityRewindAt:"2026-11-25T10:00:00.000Z",
-  lastProviderProbeAt:"2026-11-25T10:15:00.000Z",
-  providerProbe:{markets:[probeMarket("BTC"),probeMarket("ETH")]},
+  lastProviderProbeAt:providerProbeAt,
+  providerProbe,
   markets:{
    BTC:{dailyCandles:[{timestamp:1}],fourHourCandles:[{timestamp:1}],tradesFetched:1642,tradesFetchedBase:642,tradesFetchedByDate:{"2026-08-19":1000},lastHistoryDate:"2026-08-19"},
    ETH:{dailyCandles:[{timestamp:1},{timestamp:2},{timestamp:3}],fourHourCandles:Array.from({length:18},(_,i)=>({timestamp:i})),tradesFetched:898,tradesFetchedBase:298,tradesFetchedByDate:{"2026-08-19":600},lastHistoryDate:"2026-08-19"}
@@ -751,18 +740,16 @@ test("CoinSpot MTF excludes cached candles that are not reconciled to the comple
 
 test("CoinSpot MTF scheduled success emits a structured paper-only runtime summary", async () => {
  const kv=kvStore(),originalFetch=globalThis.fetch,originalLog=console.log;
- const variants=[{format:"epoch"},{format:"epoch-string"},{format:"epoch-ms"}];
- const probeMarket=coin=>({coin,pair:coin+"/AUD",readOnlyHistory:{partitionHistory:[
-  {variants},{variants}
- ]}});
+ const probeAt=new Date().toISOString();
+ const providerProbe=createValidatedCoinSpotProviderProbe(probeAt,{BTC:2,ETH:2});
  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
   mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",nextDate:"2026-11-20",
   markets:{
    BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},
    ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}
   },
-  providerProbe:{markets:[probeMarket("BTC"),probeMarket("ETH")]},
-  lastProviderProbeAt:new Date().toISOString(),
+  providerProbe,
+  lastProviderProbeAt:probeAt,
   liveTradingEnabled:false
  }));
  globalThis.fetch=async(url,options={})=>{
