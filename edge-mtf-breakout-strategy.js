@@ -254,6 +254,7 @@ export function evaluateEdgeBreakoutSignal({
       dailyClose: round(dailyBar.close), dailyEma100: round(dailyEma100),
       dailyTrendDistancePct: round((dailyBar.close / dailyEma100 - 1) * 100),
       fourHourOpen: round(signalBar.open), fourHourClose: round(signalBar.close),
+      fourHourVolume: round(signalBar.volume),
       fourHourEma20: round(fourHourEma20),
       previousFourHourAt: previousSignalBar.timestamp,
       previousFourHourClose: round(previousSignalBar.close),
