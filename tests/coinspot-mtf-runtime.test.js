@@ -579,6 +579,96 @@ test("paper runner blocks a missing status snapshot when the ledger exists but r
  }
 });
 
+
+test("a missing MTF status snapshot does not disable protective stops on an existing paper position", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const now="2026-11-25T08:00:00.000Z";
+ const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[{
+  coin:"BTC",pair:"BTC/AUD",
+  history:{historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
+   validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
+   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
+   entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
+   lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
+   previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,
+   breakoutPriorHighs:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}]},
+  quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:now},
+  signal:{
+   strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",
+   signalAt:"2026-11-25T04:00:00.000Z",entryModel:"DONCHIAN_BREAKOUT",
+   triggerModel:"DONCHIAN_BREAKOUT",marketRegime:"BULLISH",
+   indicators:{
+    dailyClose:100000,dailyEma100:99000,dailyTrendDistancePct:(100000/99000-1)*100,
+    fourHourOpen:99900,fourHourClose:100000,fourHourEma20:100000,
+    previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,previousFourHourEma20:99900,
+    fourHourEma50:100100,fourHourEma200:100000,fourHourEma200Prior:100000/1.0005,fourHourTrendSpreadPct:0.1,
+    longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
+    breakoutLevels:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}],
+    fourHourActualCandles:420,spreadBps:10
+   },
+   risk:{
+    initialStopDistance:2500,stopReference:"actual_next_executable_fill_minus_2.5_ATR",
+    trailingStop:"highest_completed_4h_close_since_entry_minus_3_ATR",
+    maximumHoldingDays:30,maximumNotionalAllocationPct:25,riskBudgetPct:0.5
+   },
+   checks:{dailyTrend:true,fourHourTrend:true,positiveLongTrendSlope:true,
+    breakoutVotes:true,pullbackReclaim:false,entryTrigger:true,liquidity:true,volatility:true},
+   execution:{orderIntent:"NONE",paperOnly:true,requiresNextExecutableQuote:true,liveTradingEnabled:false}
+  }
+ }],now});
+ assert.ok(opened.openPosition,"fixture must begin with a valid paper position");
+ const stop=opened.openPosition.stopPrice;
+ const historyKey="coinspot-mtf-history-global-v1";
+ const accountKey="coinspot-mtf-paper-global-v1";
+ const statusKey="coinspot-mtf-paper-status-global-v1";
+ const historyRaw=JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",
+  nextDate:"2026-07-29",lastSyncAt:"2026-11-25T07:30:00.000Z",liveTradingEnabled:false,
+  markets:{BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}}
+ });
+ kv.values.set(historyKey,historyRaw);
+ kv.values.set(accountKey,JSON.stringify(opened));
+ assert.equal(kv.values.has(statusKey),false);
+ const calls=[];
+ globalThis.fetch=async url=>{
+  const target=String(url); calls.push(target);
+  if(target.includes("/pubapi/v2/latest/"))return new Response(JSON.stringify({
+   status:"ok",prices:{bid:stop*0.95,ask:stop*0.951,last:stop*0.95}
+  }),{status:200,headers:{"Content-Type":"application/json"}});
+  if(target.includes("/pubapi/v2/orders/completed/"))return new Response(JSON.stringify({status:"ok",orders:[]}),{
+   status:200,headers:{"Content-Type":"application/json"}
+  });
+  if(target.includes("/api/v2/ro/")||target.endsWith("/orders/market/completed")) {
+   throw new Error("Authenticated history must remain blocked while the status snapshot is missing.");
+  }
+  throw new Error("Unexpected CoinSpot request: "+target);
+ };
+ try {
+  const result=await __test.runCoinSpotMtfPaper({
+   EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret",OPENAI_API_KEY:""
+  },"2026-11-25T09:00:00.000Z",1);
+  assert.equal(result.status,"DATA_OR_SYNC_WARNING");
+  assert.equal(result.historyRevisionGuard.status,"UNVERIFIABLE");
+  assert.equal(result.historySyncConsistency.status,"BLOCKED_UNVERIFIABLE_PERSISTED_HISTORY");
+  assert.equal(result.openPosition,null,"the protective stop must close the existing paper position");
+  assert.equal(result.closedTrades.length,1);
+  assert.equal(result.closedTrades.at(-1).reason,"TRAILING_STOP");
+  assert.ok(result.markets.find(m=>m.coin==="BTC").bid<stop);
+  assert.equal(calls.filter(url=>url.includes("/pubapi/v2/latest/")).length,2);
+  assert.equal(calls.some(url=>url.includes("/api/v2/ro/")||url.endsWith("/orders/market/completed")),false);
+  assert.equal(kv.values.get(historyKey),historyRaw,"unverified history must not advance");
+  assert.equal(kv.values.has(statusKey),false,"a synthetic status snapshot must not replace a delayed valid replica");
+  const persisted=JSON.parse(kv.values.get(accountKey));
+  assert.equal(persisted.openPosition,null);
+  assert.equal(persisted.closedTrades.length,1,"the protective close must be persisted");
+  assert.equal(persisted.updatedAt,"2026-11-25T09:00:00.000Z");
+  assert.equal(result.paperOnly,true);
+  assert.equal(result.liveTradingEnabled,false);
+ } finally {
+  globalThis.fetch=originalFetch;
+ }
+});
+
 test("history sync errors block new MTF signals but retain fresh public AUD quotes",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const now="2026-11-25T08:00:00.000Z";
