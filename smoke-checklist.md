@@ -160,6 +160,7 @@
 
 - [ ] Verify :00 runs other research providers without CoinSpot MTF.
 - [ ] Verify all eleven CoinSpot MTF slots (:05, :10, :15, :20, :25, :30, :35, :40, :45, :50 and :55) run the MTF engine alone; non-five-minute invocations and :00 must not start it.
+- [ ] Seed a recent provider-probe cache with unauthenticated status, a `checkedAt`/cursor mismatch, wrong BTC/AUD or ETH/AUD pair, invalid partition-validation totals, non-zero out-of-range trades, missing timestamp formats or a mismatched epoch-ms summary; verify the next sync refreshes the read-only probe. A valid authenticated probe with matching full-day/partition totals and zero out-of-range trades remains fresh only until the 24-hour boundary.
 - [ ] Verify each CoinSpot slot processes no more than four historical UTC dates (up to 44 dates/hour); a 120-day warm-up is approximately 2 hours 45 minutes at the full allowance, with retries extending the estimate.
 
 - [ ] Compare numeric seconds, string seconds and millisecond timestamps for each 12-hour history window; adopt only a representation with validated in-range BTC/AUD or ETH/AUD trades.
