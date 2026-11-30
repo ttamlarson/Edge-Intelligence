@@ -63,6 +63,7 @@
 - [x] The public Worker does not proxy the retired nonce-allocation or order-intent routes; those paths return HTTP 404 before the Durable Object binding is called.
 - [x] Unsupported Durable Object paths fail closed: requests without the internal token receive HTTP 403; authenticated unsupported paths receive HTTP 404. Neither path mutates storage.
 - [x] Regression tests cover retired-route isolation, lease exclusivity, owner-only release and expiry recovery.
+- [x] PR #195 CI regression pins the exact CoinSpot read-only API allowlist (`/status`, completed market history, balances and open market orders), excludes live-order preparation/signing modules from the production Worker import graph, and keeps the Durable Object limited to paper-sync acquire/release. Main CI run #46503844412 passed 519/519 tests; this is test-only and does not require a Worker redeployment.
 - [ ] After each Worker deployment, verify a scheduled scan completes both paper-sync acquire and release, then confirm the persisted history/ledger snapshots reconcile.
 - [ ] Complete the production browser-session Cloudflare Access smoke test for the operator-only MTF routes. Signed-JWT authentication is covered by integration tests, but this browser-session check remains separate.
 - Live CoinSpot execution is not implemented and is outside this paper-trading workflow. Do not add trading credentials, order, cancellation, withdrawal or transfer calls, or change live-trading safety flags.
@@ -104,7 +105,7 @@
 
 ## EDGE MTF Donchian breakout candidate
 
-- [ ] Verify the multi-timeframe engine rejects incomplete, non-contiguous and invalid daily/four-hour OHLCV series.
+- [ ] Verify the multi-timeframe engine rejects incomplete, invalid and unverified-gap daily/four-hour OHLCV series; it may accept one exactly reconciled zero-trade gap without persisting a synthetic candle.
 - [ ] Confirm daily EMA100, four-hour EMA50/EMA200 and positive EMA200 slope use only completed candles.
 - [ ] Confirm Donchian 20/55/100 highs exclude the signal candle and at least two breakout votes are required.
 - [ ] Confirm spread above 50 bps, insufficient volume and out-of-range ATR/price all produce NO_TRADE.
@@ -119,8 +120,8 @@
 - [ ] Verify Read Only API key can access `/orders/market/completed` for BTC/AUD and ETH/AUD.
 - [ ] Verify HMAC signature and nonce ordering on repeated historical requests.
 - [ ] Verify historical fetch splits saturated windows and never saves truncated results.
-- [ ] Confirm candles are derived only from actual CoinSpot AUD completed orders; missing 4h/daily intervals are not filled. The strategy may use a newer contiguous tail after an older gap, but must not bridge or fabricate the missing interval.
-- [ ] Confirm 110 completed daily and 210 completed 4h candles in the latest contiguous runs plus freshness and spread checks are required before any candidate signal; verify exact gap timestamps and contiguous counts are surfaced when blocked.
+- [ ] Confirm candles are derived only from actual CoinSpot AUD completed orders; missing 4h/daily intervals are never persisted as synthetic candles. Older unverified gaps may be excluded by using a newer contiguous tail; the active signal window may contain at most one daily-count-reconciled zero-trade interval, which remains absent from stored OHLCV.
+- [ ] Confirm at least 110 completed daily candles and 210 actual completed four-hour candles are available; the active 240-bar signal window permits at most one exactly reconciled zero-trade interval and no unverified gaps. EMA time-adjusts that interval using the prior close for indicator arithmetic only; no synthetic candle is stored. Verify exact gap timestamps and counts remain visible in diagnostics.
 - [ ] Confirm strategy status is authenticated, rate-limited, and never places an exchange order.
 - [ ] Confirm scheduled backfill advances up to four historical UTC dates per CoinSpot MTF slot (:05 through :55 UTC in five-minute increments); :00 remains reserved for other scheduled workloads, and history is preserved on errors.
 - [ ] Confirm the configured top-of-hour slot emits `COINSPOT_MTF_SCAN_RESERVED` with canonical `scheduledFor` and reason `UTC_MINUTE_ZERO_RESERVED_FOR_OTHER_SCHEDULED_ENGINES`, while other scheduled workloads still run.
