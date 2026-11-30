@@ -2,7 +2,7 @@
 // It has no nonce-allocation, order-intent, order-placement or transfer API.
 const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 const MAX_BODY_BYTES = 8192;
-// The paper runner caps normal history work at 20 logical requests per scan.
+// The paper runner caps normal history work at 36 logical requests per scan.
 // A provider-probe scan reduces history work to one request per market; even
 // with two bounded 15-second attempts per read-only call, the retry envelope
 // stays below the 19-minute global lease and cannot admit a competing writer.
