@@ -332,3 +332,11 @@
 - [ ] A future-dated or non-canonical probe clock, missing/duplicate BTC or ETH coverage, an explicitly mismatched AUD pair, or an incomplete partition/format array forces an early provider refresh.
 - [ ] A complete recent probe does not repeat the provider-health requests on every five-minute scan; ordinary history requests and quote/position management continue within the existing subrequest budget.
 - [ ] Provider-probe refreshes do not modify the A$100 paper ledger, strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, `paperOnly: true`, or `liveTradingEnabled: false`.
+
+
+## 2026-11-30 ASX provenance hardening
+
+- [ ] Verify imported and walk-forward ASX daily bars carry explicit ISO-8601 timezone offsets; date-only, timezone-naive, invalid calendar dates, unknown offsets (-00:00) and offsets beyond ±14:00 are rejected.
+- [ ] Confirm accepted offset-aware timestamps are normalized to canonical UTC before Sydney-session duplicate detection and chronological folds.
+- [ ] Confirm current/versioned ASX AI reviews require DataCedar HTTPS source metadata, raw daily ASX/AUD provenance, provider row counts, SHA-256 scope, and retrieval → request → review chronology before entering calibration diagnostics.
+- [ ] Confirm legacy unversioned calibration rows remain explicitly separated as legacy compatibility and are not accepted as current-policy evidence.
