@@ -38,6 +38,42 @@ test("CoinSpot MTF scheduler ignores non-five-minute cron invocations", () => {
   }
 });
 
+test("CoinSpot MTF scheduler fails closed when scheduledTime is missing or malformed", () => {
+  const OriginalDate = globalThis.Date;
+  class FixedDate extends OriginalDate {
+    constructor(...args) {
+      return args.length ? new OriginalDate(...args) : new OriginalDate(scheduledAtMinute(5));
+    }
+  }
+
+  globalThis.Date = FixedDate;
+  try {
+    assert.equal(__test.isCoinSpotMtfScheduleSlot({}, configuredEnv), false);
+    assert.equal(__test.isCoinSpotMtfScheduleSlot(null, configuredEnv), false);
+  } finally {
+    globalThis.Date = OriginalDate;
+  }
+
+  for (const scheduledTime of [
+    null,
+    undefined,
+    "not-a-timestamp",
+    String(scheduledAtMinute(5)),
+    scheduledAtMinute(5) + 1000,
+    NaN,
+    Infinity,
+    5.5,
+    -1,
+    Number.MAX_SAFE_INTEGER + 1
+  ]) {
+    assert.equal(
+      __test.isCoinSpotMtfScheduleSlot({ scheduledTime }, configuredEnv),
+      false,
+      `invalid scheduledTime ${String(scheduledTime)} must not start a CoinSpot MTF scan`
+    );
+  }
+});
+
 test("CoinSpot MTF scheduler fails closed without KV or both read-only credentials", () => {
   const atFive = { scheduledTime: scheduledAtMinute(5) };
 
