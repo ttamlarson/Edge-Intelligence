@@ -410,3 +410,22 @@
 - [x] Account/status/history KV clocks converged at `2026-11-30T07:10:37.230Z` with `CONSISTENT_IN_MEMORY_SNAPSHOT`; ledger remains A$100 cash/equity and zero positions/trades/P&L/fees.
 - [x] Paper-only true, live trading false, read-only CoinSpot credential bindings only; deployed bundle has no live execution module or withdrawal path.
 - [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
+
+
+## CoinSpot MTF persisted-history revision guard — 30 November 2026
+
+- [x] Compare persisted history last-sync timestamp and next-date cursor with the last confirmed paper-status revision before advancing history.
+- [x] Missing, malformed, future-dated, conflicting or unsupported status metadata fails closed.
+- [x] Carry forward only a trusted prior revision; preserve it across repeated blocked scans so stale KV state cannot bypass the guard.
+- [x] A first-ever provider failure with no confirmed revision remains retryable.
+- [x] A blocked sync retains fresh public AUD quotes for protective management while blocking new entries and history advancement.
+- [x] PR #177 and PR #178 merged; latest main CI #2056 passed 509/509 tests.
+- [x] Worker v232 1cb33c29-8bd0-4b4c-bf1c-7797f6b62dea deployed at 100% (deployment a63160e9-d8e3-41d4-92c9-99181ee61011); five-minute cron retained.
+- [x] Pages deployment 970eb8b0-82eb-4772-b15f-8a5994bb52ad succeeded for main commit d7dea0ef13d2d371893d019d3f432783854b2bbf.
+- [x] Actual v232 scheduled scan at 2026-11-30T09:10:37.340Z completed with outcome ok; telemetry at 09:10:42.048Z recorded 4,735 ms wall time and 93 ms CPU.
+- [x] The 09:10 scan reported historyRevisionGuard.status=VALIDATED against expected/actual lastSyncAt 2026-11-30T09:05:37.193Z and nextDate 2026-11-30; history/status/strategy clocks converged at 2026-11-30T09:10:37.340Z.
+- [x] BTC/AUD and ETH/AUD each retain 126 daily and 720 four-hour candles; both signal windows have 240 actual candles. ETH's one signal-window gap is independently confirmed zero-trade; no synthetic candles are used.
+- [x] Latest current-day batch accepted 570 BTC trades and 90 ETH trades, with zero partial records and zero pending windows.
+- [x] Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, no open positions and no closed trades. Both markets remain NO_TRADE due bearish multi-timeframe conditions and missing entry triggers; ETH also fails spread/liquidity.
+- [x] Paper-only true, live trading false, read-only CoinSpot credential bindings only; no live order, withdrawal or transfer path was added.
+- [ ] Next authenticated provider reconciliation due around 2026-11-30T13:15:37Z; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
