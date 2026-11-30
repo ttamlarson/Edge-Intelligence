@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {MTF_PAPER_CONFIG,createMtfPaperAccount,processMtfPaperAccount,validateMtfPaperAccount} from "../coinspot-mtf-paper.js";
 const now="2026-11-25T08:00:00.000Z";
 function validatedHistory(lastCompletedFourHourAt, lastCompletedFourHourClose) {
+ const signalMs=Date.parse(lastCompletedFourHourAt);
+ const dailyAt=new Date(Math.floor(signalMs/86400000)*86400000-86400000).toISOString();
  return {
   historyIntegrityStatus:"VALIDATED",
   validatedDailyCandles:124,
@@ -13,8 +15,15 @@ function validatedHistory(lastCompletedFourHourAt, lastCompletedFourHourClose) {
   unverifiedDailyDays:0,
   unverifiedFourHourDays:0,
   signalWindowStatus:"READY_CONTIGUOUS",
+  entryEvidenceVersion:1,
+  lastCompletedDailyAt:dailyAt,
+  lastCompletedDailyClose:lastCompletedFourHourClose,
   lastCompletedFourHourAt,
-  lastCompletedFourHourClose
+  lastCompletedFourHourOpen:lastCompletedFourHourClose*.9995,
+  lastCompletedFourHourClose,
+  previousFourHourAt:new Date(signalMs-4*60*60*1000).toISOString(),
+  previousFourHourClose:lastCompletedFourHourClose,
+  breakoutPriorHighs:[20,55,100].map((lookback,index)=>({lookback,priorHigh:lastCompletedFourHourClose*[.99,.98,.97][index]}))
  };
 }
 function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,entryModel="DONCHIAN_BREAKOUT",retrievedAt=now){
@@ -33,7 +42,13 @@ function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,ent
  const previousFourHourEma20=ask*.999;
  const breakoutLevels=[20,55,100].map((lookback,index)=>({lookback,priorHigh:ask*(entryModel==="DONCHIAN_BREAKOUT"?[.99,.98,.97][index]:[1.01,1.02,1.03][index])}));
  const spreadBps=(ask-bid)/((ask+bid)/2)*10000;
- return {coin,pair:coin+"/AUD",history:validatedHistory(signalAt,ask),
+ const history=validatedHistory(signalAt,ask);
+ history.lastCompletedDailyClose=ask;
+ history.lastCompletedFourHourOpen=fourHourOpen;
+ history.previousFourHourAt=previousFourHourAt;
+ history.previousFourHourClose=previousFourHourClose;
+ history.breakoutPriorHighs=breakoutLevels.map(level=>({...level}));
+ return {coin,pair:coin+"/AUD",history,
   quote:{pair:coin+"/AUD",bid,ask,last:ask,spreadBps,retrievedAt},
   signal:{
    strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",
@@ -1034,7 +1049,13 @@ test("rejects malformed or contradictory MTF candidate indicator evidence before
   ["string signal spread", market => { market.signal.indicators.spreadBps = "10"; }],
   ["missing actual candle count", market => { delete market.signal.indicators.fourHourActualCandles; }],
   ["inconsistent actual candle count", market => { market.signal.indicators.fourHourActualCandles = 210; }],
-  ["signal close disagrees with validated history", market => { market.signal.indicators.fourHourClose += 1; }]
+  ["signal close disagrees with validated history", market => { market.signal.indicators.fourHourClose += 1; }],
+  ["daily close disagrees with validated daily candle", market => { market.history.lastCompletedDailyClose += 1; }],
+  ["daily candle is not complete by the signal candle close", market => { market.history.lastCompletedDailyAt = market.signal.signalAt; }],
+  ["four-hour open disagrees with validated candle", market => { market.history.lastCompletedFourHourOpen += 1; }],
+  ["previous four-hour timestamp disagrees with validated history", market => { market.history.previousFourHourAt = new Date(Date.parse(market.history.previousFourHourAt) - 4 * 60 * 60 * 1000).toISOString(); }],
+  ["previous four-hour close disagrees with validated history", market => { market.history.previousFourHourClose += 1; }],
+  ["Donchian prior high disagrees with validated history", market => { market.history.breakoutPriorHighs[0].priorHigh += 1; }]
  ];
  for (const [label, mutate] of invalidCases) {
   const invalid = candidate();
@@ -1082,6 +1103,7 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
    market.signal.indicators.previousFourHourEma20 = market.signal.indicators.fourHourClose * 0.999;
    market.signal.indicators.fourHourOpen = market.signal.indicators.fourHourClose * 0.9995;
    market.signal.indicators.previousFourHourAt = new Date(Date.parse(market.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+   market.history.previousFourHourAt = market.signal.indicators.previousFourHourAt;
    market.signal.indicators.breakoutVotes = 0;
    market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
    market.signal.checks.breakoutVotes = false;
@@ -1123,6 +1145,7 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
 test("a confirmed zero-trade gap disables only pullback reclaim, not a valid Donchian breakout", () => {
  const breakout = candidate();
  breakout.signal.indicators.previousFourHourAt = new Date(Date.parse(breakout.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+ breakout.history.previousFourHourAt = breakout.signal.indicators.previousFourHourAt;
  const opened = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[breakout],now});
  assert.ok(opened.openPosition);
  assert.equal(opened.openPosition.entryModel,"DONCHIAN_BREAKOUT");
@@ -1131,6 +1154,7 @@ test("a confirmed zero-trade gap disables only pullback reclaim, not a valid Don
 
  const pullback = candidate("ETH","2026-11-25T04:00:00.000Z",100000,"PULLBACK_RECLAIM");
  pullback.signal.indicators.previousFourHourAt = new Date(Date.parse(pullback.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+ pullback.history.previousFourHourAt = pullback.signal.indicators.previousFourHourAt;
  const blocked = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[pullback],now});
  assert.equal(blocked.openPosition,null);
  assert.equal(blocked.cashAud,100);
@@ -1152,9 +1176,9 @@ test("accepts consistent Donchian and pullback-reclaim paper candidates", () => 
 });
 
 
-test("accepts cent-rounded signal closes that still match the validated candle", () => {
+test("accepts sub-tick signal-close precision differences that still match validated history", () => {
  const market = candidate();
- market.history.lastCompletedFourHourClose += 0.004;
+ market.history.lastCompletedFourHourClose += 0.000001;
  const opened = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[market],now});
  assert.ok(opened.openPosition);
  assert.equal(opened.openPosition.coin,"BTC");
