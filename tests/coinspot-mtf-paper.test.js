@@ -21,6 +21,7 @@ function validatedHistory(lastCompletedFourHourAt, lastCompletedFourHourClose) {
   lastCompletedFourHourAt,
   lastCompletedFourHourOpen:lastCompletedFourHourClose*.9995,
   lastCompletedFourHourClose,
+  lastCompletedFourHourVolume:1,
   previousFourHourAt:new Date(signalMs-4*60*60*1000).toISOString(),
   previousFourHourClose:lastCompletedFourHourClose,
   breakoutPriorHighs:[20,55,100].map((lookback,index)=>({lookback,priorHigh:lastCompletedFourHourClose*[.99,.98,.97][index]}))
@@ -55,7 +56,8 @@ function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,ent
    signalAt,entryModel,triggerModel:entryModel,marketRegime:"BULLISH",
    indicators:{
     dailyClose:ask,dailyEma100,dailyTrendDistancePct,
-    fourHourOpen,fourHourClose:ask,fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,
+    fourHourOpen,fourHourClose:ask,fourHourVolume:history.lastCompletedFourHourVolume,
+    fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,
     previousFourHourAt,previousFourHourClose,previousFourHourEma20,
     fourHourEma50,fourHourEma200,fourHourEma200Prior,fourHourTrendSpreadPct,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1000/ask*100,
@@ -1217,4 +1219,39 @@ test("accepts sub-tick signal-close precision differences that still match valid
  assert.equal(opened.openPosition.coin,"BTC");
  assert.equal(opened.paperOnly,true);
  assert.equal(opened.liveTradingEnabled,false);
+});
+
+
+test("paper entry requires positive signal volume reconciled to the validated completed four-hour candle", () => {
+ const cases = [];
+ const zeroSignalVolume = candidate();
+ zeroSignalVolume.signal.indicators.fourHourVolume = 0;
+ cases.push(zeroSignalVolume);
+ const missingSignalVolume = candidate();
+ delete missingSignalVolume.signal.indicators.fourHourVolume;
+ cases.push(missingSignalVolume);
+ const mismatchedSignalVolume = candidate();
+ mismatchedSignalVolume.signal.indicators.fourHourVolume = 2;
+ cases.push(mismatchedSignalVolume);
+ const missingHistoryVolume = candidate();
+ delete missingHistoryVolume.history.lastCompletedFourHourVolume;
+ cases.push(missingHistoryVolume);
+ const zeroHistoryVolume = candidate();
+ zeroHistoryVolume.history.lastCompletedFourHourVolume = 0;
+ zeroHistoryVolume.signal.indicators.fourHourVolume = 0;
+ cases.push(zeroHistoryVolume);
+
+ for (const invalid of cases) {
+  const blocked = processMtfPaperAccount(createMtfPaperAccount(now), { markets:[invalid], now });
+  assert.equal(blocked.openPosition, null);
+  assert.equal(blocked.cashAud, 100);
+  assert.deepEqual(blocked.lastProcessed, {});
+  assert.deepEqual(blocked.lastCandidateRanking, []);
+  assert.equal(blocked.paperOnly, true);
+  assert.equal(blocked.liveTradingEnabled, false);
+ }
+ const valid = processMtfPaperAccount(createMtfPaperAccount(now), { markets:[candidate()], now });
+ assert.ok(valid.openPosition);
+ assert.equal(valid.openPosition.coin, "BTC");
+ assert.equal(validateMtfPaperAccount(valid), true);
 });

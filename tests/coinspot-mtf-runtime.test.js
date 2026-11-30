@@ -590,6 +590,7 @@ test("a missing MTF status snapshot does not disable protective stops on an exis
    unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
    entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
    lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
+   lastCompletedFourHourVolume:1,
    previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,
    breakoutPriorHighs:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}]},
   quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:now},
@@ -604,7 +605,7 @@ test("a missing MTF status snapshot does not disable protective stops on an exis
     fourHourEma50:100100,fourHourEma200:100000,fourHourEma200Prior:100000/1.0005,fourHourTrendSpreadPct:0.1,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
     breakoutLevels:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}],
-    fourHourActualCandles:420,spreadBps:10
+    fourHourActualCandles:420,fourHourVolume:1,spreadBps:10
    },
    risk:{
     initialStopDistance:2500,stopReference:"actual_next_executable_fill_minus_2.5_ATR",
@@ -761,6 +762,7 @@ test("existing paper positions remain stop-managed while historical candles are 
    unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
    entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
    lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
+   lastCompletedFourHourVolume:1,
    previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,
    breakoutPriorHighs:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}]},
   quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:now},
@@ -775,7 +777,7 @@ test("existing paper positions remain stop-managed while historical candles are 
     fourHourEma50:100100,fourHourEma200:100000,fourHourEma200Prior:100000/1.0005,fourHourTrendSpreadPct:0.1,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
     breakoutLevels:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}],
-    fourHourActualCandles:420,spreadBps:10
+    fourHourActualCandles:420,fourHourVolume:1,spreadBps:10
    },
    risk:{
     initialStopDistance:2500,stopReference:"actual_next_executable_fill_minus_2.5_ATR",

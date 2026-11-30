@@ -40,6 +40,7 @@ test("multi-timeframe breakout requires completed daily and four-hour candles", 
   assert.ok(Math.abs(signal.indicators.longTrendSlopePct -
     (signal.indicators.fourHourEma200 / signal.indicators.fourHourEma200Prior - 1) * 100) < 0.000001);
   assert.equal(signal.indicators.fourHourOpen, fourHourCandles.at(-1).open);
+  assert.equal(signal.indicators.fourHourVolume, fourHourCandles.at(-1).volume);
   assert.equal(signal.indicators.previousFourHourAt, fourHourCandles.at(-2).timestamp);
   assert.equal(signal.indicators.previousFourHourClose, fourHourCandles.at(-2).close);
   assert.equal(signal.indicators.breakoutVotes, signal.indicators.breakoutLevels.filter(level =>

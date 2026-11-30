@@ -1956,6 +1956,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
       firstCompletedFourHourAt: m.history?.firstCompletedFourHourAt || null,
       fourHourHistoryCoverageDays: m.history?.fourHourHistoryCoverageDays ?? 0,
       lastCompletedFourHourClose: m.history?.lastCompletedFourHourClose ?? null,
+      lastCompletedFourHourVolume: m.history?.lastCompletedFourHourVolume ?? null,
       shadowSignal: m.shadowSignal || null,
       shadowSignalError: m.shadowSignalError || null,
       shadowBacktest: m.shadowBacktest || null,
@@ -2541,6 +2542,7 @@ async function getCoinSpotMtfStrategy(env,now=new Date(),stateOverride=null,opti
     historySummary.lastCompletedDailyClose = dailyContinuity.candles.at(-1)?.close ?? null;
     historySummary.lastCompletedFourHourOpen = indicatorFourHourCandles.at(-1)?.open ?? null;
     historySummary.lastCompletedFourHourClose = indicatorFourHourCandles.at(-1)?.close ?? null;
+    historySummary.lastCompletedFourHourVolume = indicatorFourHourCandles.at(-1)?.volume ?? null;
     historySummary.previousFourHourAt = previousIndicatorCandles.at(-1)?.timestamp ?? null;
     historySummary.previousFourHourClose = previousIndicatorCandles.at(-1)?.close ?? null;
     historySummary.breakoutPriorHighs = breakoutLookbacks.map(lookback => {
@@ -3061,6 +3063,7 @@ export default {
             firstCompletedFourHourAt: market.firstCompletedFourHourAt,
             fourHourHistoryCoverageDays: market.fourHourHistoryCoverageDays,
             lastCompletedFourHourClose: market.lastCompletedFourHourClose,
+            lastCompletedFourHourVolume: market.lastCompletedFourHourVolume,
             entryModel: market.entryModel,
             triggerModel: market.triggerModel,
             marketRegime: market.marketRegime,
