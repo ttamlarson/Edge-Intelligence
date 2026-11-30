@@ -171,7 +171,8 @@ test("versioned ASX reviews require complete timezone-aware provider provenance 
   );
   assert.equal(result.totalEligibleTrades, 1);
   assert.equal(result.invalidReviewCount, 3);
-  assert.equal(result.status, "INSUFFICIENT_OUT_OF_SAMPLE_SAMPLE");
+  assert.equal(result.status, "EARLY_CALIBRATION_MONITORING");
+  assert.equal(result.outOfSampleSampleCount, 1);
 });
 
 test("subjective confidence bands remain descriptive and carry wide-sample uncertainty",()=>{
