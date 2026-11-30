@@ -800,3 +800,18 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, zero open/closed trades, A$0 fees with complete fee evidence. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim is made.
 - [x] Both markets remain `NO_TRADE` for genuine signal reasons: BTC fails daily trend, four-hour trend, positive long-term slope and entry trigger (18.85 bps spread passes); ETH fails those same trend/entry gates plus liquidity (53.95 bps spread exceeds the 50 bps ceiling). Both regimes are `NOT_BULLISH`; AI review remains `NOT_REQUIRED` because no deterministic candidate qualified.
 - [x] Paper-only remains true, live trading remains disabled, CoinSpot credentials remain read-only, and the deployed bundle still contains no live execution module or order/withdrawal paths. No real orders, cancellations, withdrawals or transfers were submitted; no live-trading safety flags changed.
+
+## 2026-11-30 — Strict numeric MTF risk and candle evidence
+
+- Fixed paper-engine numeric coercion in `coinspot-mtf-paper.js`: ATR, initial stop distance, breakout-vote count and completed four-hour close must be actual finite numeric values; string, boolean and array lookalikes are rejected. Entry history also requires a positive finite latest completed four-hour close.
+- Added regression coverage for coercible ATR/stop/vote/history values and for a malformed completed candle attempting to tighten a trailing stop and trigger a false exit.
+- Main commit: `ea81019f9bfd85b5706b005beb8b82f4f6f3e773`. GitHub CI #46339052076 passed 496 tests with zero failures; syntax, ASX research and Pages build checks passed.
+- Cloudflare Worker v223 deployed at 100%: version `1b08113b-79a3-4344-9431-e98a82e56ae1`, deployment `03d40ea8-acf1-48b7-8918-138b09c013b3`. Production Pages deployment `1abcdc5d-e50a-4389-8d78-50444324e524` succeeded.
+- Cloudflare telemetry verified a successful v223 scheduled MTF invocation at `2026-11-30T02:10:37.202Z`: 4,149 ms wall time, 45 ms CPU, 2 of 36 history requests, no Worker error outcome; paper-sync acquire/release both returned HTTP 200.
+- Current-day CoinSpot history batch completed for BTC/AUD (78 accepted trades) and ETH/AUD (38), with zero partial records and zero pending windows. Authenticated provider reconciliation remains valid: BTC 858/858 and ETH 172/172 full-day/partition trades, zero out-of-range trades.
+- Retained history remains validated: BTC signal window 240 contiguous four-hour candles; ETH 240 actual candles with one independently confirmed zero-trade interval. No synthetic candles.
+- Account, status and history KV snapshots converged at `2026-11-30T02:10:37.202Z`, `CONSISTENT_IN_MEMORY_SNAPSHOT`, no last error.
+- Both markets remain `NO_TRADE`: daily trend, four-hour trend, positive long-term slope and entry trigger fail; liquidity and volatility pass. BTC spread 16.00 bps; ETH 37.70 bps. AI review remains `NOT_REQUIRED` because neither has a deterministic candidate.
+- Paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, no open or closed trades, and complete A$0 fee evidence. Performance remains `INSUFFICIENT_SAMPLE`.
+- Paper-only is true; live trading remains disabled; CoinSpot credentials remain read-only. No real orders, cancellations, withdrawals or transfers were submitted and no live-trading safety flags were changed.
+- Outstanding: next authenticated provider revalidation; separate walk-forward research; owner-authenticated Cloudflare Access browser-session smoke test.
