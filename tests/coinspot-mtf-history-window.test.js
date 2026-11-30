@@ -10,6 +10,7 @@ function buildHistory(gapIndexes = [100]) {
   const start = Date.parse("2026-09-17T12:00:00.000Z");
   const fourHourCandles = [];
   const dailyTradeCounts = new Map();
+  const fourHourByDay = new Map();
   for (let index = 0; index < 420; index++) {
     if (gapIndexes.includes(index)) continue;
     const timestamp = new Date(start + index * FOUR_HOUR_MS).toISOString();
@@ -20,9 +21,25 @@ function buildHistory(gapIndexes = [100]) {
       timestamp, open: close - 50, high: close + 300, low: close - 300,
       close, volume: 100, tradeCount: 5
     });
+    const group = fourHourByDay.get(day) || [];
+    group.push(fourHourCandles.at(-1));
+    fourHourByDay.set(day, group);
   }
   const dailyCandles = Array.from({ length: 121 }, (_, index) => {
     const timestamp = new Date(Date.parse("2026-07-28T00:00:00.000Z") + index * DAY_MS).toISOString();
+    const bars = (fourHourByDay.get(timestamp.slice(0, 10)) || [])
+      .slice().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    if (bars.length) {
+      return {
+        timestamp,
+        open: bars[0].open,
+        high: Math.max(...bars.map(candle => candle.high)),
+        low: Math.min(...bars.map(candle => candle.low)),
+        close: bars.at(-1).close,
+        volume: bars.reduce((sum, candle) => sum + candle.volume, 0),
+        tradeCount: dailyTradeCounts.get(timestamp.slice(0, 10))
+      };
+    }
     const close = 41000 + index * 170;
     const tradeCount = dailyTradeCounts.get(timestamp.slice(0, 10)) || 6;
     return {
