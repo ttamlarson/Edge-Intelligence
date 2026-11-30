@@ -121,3 +121,67 @@ test("rejects coercible daily OHLCV values before a date is marked validated", (
   assert.equal(result.unverifiedDailyDays, 1);
   assert.equal(result.dailyCandles.some(candle => candle.timestamp.startsWith(day)), false);
 });
+
+
+test("daily and four-hour OHLCV must reconcile even when date trade counts match", () => {
+  const day = "2026-08-01";
+  const corruptions = [
+    ["open", candle => { candle.open = 99; }],
+    ["high", candle => { candle.high = 102; }],
+    ["low", candle => { candle.low = 98; }],
+    ["close", candle => { candle.close = 99; }],
+    ["volume", candle => { candle.volume += 0.5; }]
+  ];
+
+  for (const [field, corrupt] of corruptions) {
+    const history = makeHistoryFixture();
+    corrupt(history.dailyCandles.find(candle => candle.timestamp.startsWith(day)));
+    const result = __test.validateCoinSpotMtfMarketHistory(history);
+
+    assert.equal(result.status, "BACKFILLING_WITH_UNVERIFIED_CACHED_DAYS", field);
+    assert.equal(result.reason, "DAILY_FOUR_HOUR_AGGREGATE_MISMATCH", field);
+    assert.deepEqual(result.crossTimeframeMismatchDays, [day], field);
+    assert.equal(result.dailyCandles.some(candle => candle.timestamp.startsWith(day)), false, field);
+    assert.equal(result.fourHourCandles.some(candle => candle.timestamp.startsWith(day)), false, field);
+    assert.equal(result.unverifiedDailyDays, 1, field);
+    assert.equal(result.unverifiedFourHourDays, 1, field);
+  }
+});
+
+test("daily and four-hour quote volume must reconcile when either timeframe provides it", () => {
+  const day = "2026-08-01";
+  const history = makeHistoryFixture();
+  const daily = history.dailyCandles.find(candle => candle.timestamp.startsWith(day));
+  const fourHour = history.fourHourCandles.filter(candle => candle.timestamp.startsWith(day));
+  daily.quoteVolumeAud = 600;
+  fourHour.forEach(candle => { candle.quoteVolumeAud = 100; });
+
+  const valid = __test.validateCoinSpotMtfMarketHistory(history);
+  assert.equal(valid.crossTimeframeMismatchDays.includes(day), false);
+  assert.equal(valid.dailyCandles.some(candle => candle.timestamp.startsWith(day)), true);
+  assert.equal(valid.fourHourCandles.filter(candle => candle.timestamp.startsWith(day)).length, 6);
+
+  daily.quoteVolumeAud = 601;
+  const invalid = __test.validateCoinSpotMtfMarketHistory(history);
+  assert.deepEqual(invalid.crossTimeframeMismatchDays, [day]);
+  assert.equal(invalid.dailyCandles.some(candle => candle.timestamp.startsWith(day)), false);
+  assert.equal(invalid.fourHourCandles.some(candle => candle.timestamp.startsWith(day)), false);
+});
+
+test("a reconciled zero-trade four-hour interval remains valid without a synthetic candle", () => {
+  const day = "2026-08-01";
+  const history = makeHistoryFixture();
+  const daily = history.dailyCandles.find(candle => candle.timestamp.startsWith(day));
+  const removed = history.fourHourCandles.findIndex(candle =>
+    candle.timestamp.startsWith(day) && candle.timestamp.slice(11, 13) === "08");
+  assert.notEqual(removed, -1);
+  history.fourHourCandles.splice(removed, 1);
+  daily.tradeCount -= 1;
+  daily.volume -= 1;
+  history.tradesFetchedByDate[day] -= 1;
+
+  const result = __test.validateCoinSpotMtfMarketHistory(history);
+  assert.equal(result.crossTimeframeMismatchDays.includes(day), false);
+  assert.equal(result.dailyCandles.some(candle => candle.timestamp.startsWith(day)), true);
+  assert.equal(result.fourHourCandles.filter(candle => candle.timestamp.startsWith(day)).length, 5);
+});

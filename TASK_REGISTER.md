@@ -923,3 +923,13 @@ Updated after local implementation and automated verification on `edge-productio
 - BTC/AUD remains `NO_TRADE` / `NOT_BULLISH`: spread 16.53 bps passes, but daily trend distance -13.773%, four-hour EMA50/EMA200 spread -8.371%, long-term slope -1.015%, breakout votes zero; failed gates are daily trend, four-hour trend, positive long-term slope and entry trigger. ETH/AUD remains `NO_TRADE` / `NOT_BULLISH`: spread 64.62 bps exceeds 50 bps; daily trend distance -20.132%, four-hour spread -11.968%, long-term slope -1.439%; failed gates are daily trend, four-hour trend, positive long-term slope and liquidity. AI review remains `NOT_REQUIRED` because neither market has a qualifying deterministic candidate. No entry threshold was relaxed.
 - Actual paper ledger remains A$100 starting capital/cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, A$0 fees, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
 - Paper-only true, `liveTradingEnabled` false, CoinSpot credentials read-only. No real orders, cancellations, withdrawals or transfers submitted; no live-trading safety flags changed. Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because an authenticated owner session was not available.
+
+
+## 2026-11-30 — CoinSpot daily/four-hour aggregate reconciliation
+
+- Found that stored daily and four-hour candles were individually validated and their trade counts reconciled to the completed-order date ledger, but a positive, structurally valid daily OHLCV record could still disagree with the aggregate of its validated four-hour candles.
+- Added cross-timeframe reconciliation for each UTC day validated on both timeframes: open, high, low, close, base volume and trade count must match; AUD quote volume must also match whenever either timeframe provides it. Rounding tolerances are explicit and bounded.
+- A mismatch now marks the date unverified and withholds both its daily and four-hour candles from strategy inputs. Confirmed zero-trade intervals remain valid when the remaining actual four-hour bars reconcile to the daily candle; no synthetic bars are introduced.
+- Added regressions for each daily OHLC field, base-volume and quote-volume mismatches, a matching quote-volume day, and a reconciled zero-trade interval.
+- No entry thresholds, provider request budgets, fee/slippage, position sizing, stops, daily-loss controls or paper/live safety flags changed.
+- CI, PR review/merge, Worker/Pages deployment and post-deployment runtime verification are pending.

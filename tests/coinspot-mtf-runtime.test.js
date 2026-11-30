@@ -11,10 +11,14 @@ function kvStore() {
 
 function attachTrackedHistory(dailyCandles, fourHourCandles, { dailyOverrides = {}, trackedOverrides = {} } = {}) {
  const fourHourCounts = new Map();
+ const fourHourByDay = new Map();
  for (const candle of fourHourCandles) {
   if (!Number.isSafeInteger(candle.tradeCount) || candle.tradeCount <= 0) candle.tradeCount = 1;
   const day = candle.timestamp.slice(0, 10);
   fourHourCounts.set(day, (fourHourCounts.get(day) || 0) + candle.tradeCount);
+  const group = fourHourByDay.get(day) || [];
+  group.push(candle);
+  fourHourByDay.set(day, group);
  }
  const tracked = {};
  for (const candle of dailyCandles) {
@@ -25,6 +29,18 @@ function attachTrackedHistory(dailyCandles, fourHourCandles, { dailyOverrides = 
     ? fourHourCounts.get(day)
     : Number.isSafeInteger(candle.tradeCount) && candle.tradeCount > 0 ? candle.tradeCount : 6;
   candle.tradeCount = count;
+  const bars = fourHourByDay.get(day);
+  if (bars?.length) {
+   const ordered = bars.slice().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+   candle.open = ordered[0].open;
+   candle.high = Math.max(...ordered.map(bar => bar.high));
+   candle.low = Math.min(...ordered.map(bar => bar.low));
+   candle.close = ordered.at(-1).close;
+   candle.volume = ordered.reduce((sum, bar) => sum + bar.volume, 0);
+   if (ordered.every(bar => typeof bar.quoteVolumeAud === "number" && Number.isFinite(bar.quoteVolumeAud))) {
+    candle.quoteVolumeAud = ordered.reduce((sum, bar) => sum + bar.quoteVolumeAud, 0);
+   }
+  }
   tracked[day] = Object.hasOwn(trackedOverrides, day) ? trackedOverrides[day] : count;
  }
  for (const [day, count] of fourHourCounts) {
@@ -696,6 +712,40 @@ test("CoinSpot MTF readiness counts only completed candles and exposes stored pa
 });
 
 
+test("CoinSpot MTF status exposes exact daily/four-hour aggregate mismatch dates", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const day=24*60*60*1000,fourHours=4*60*60*1000;
+ const daily=Array.from({length:122},(_,index)=>({
+  timestamp:new Date(Date.parse("2026-07-28T00:00:00.000Z")+index*day).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1,tradeCount:6
+ }));
+ const fourHour=Array.from({length:420},(_,index)=>({
+  timestamp:new Date(Date.parse("2026-09-17T00:00:00.000Z")+index*fourHours).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1,tradeCount:1
+ }));
+ const trackedCounts=attachTrackedHistory(daily,fourHour);
+ const mismatchDay="2026-10-01";
+ daily.find(candle=>candle.timestamp.startsWith(mismatchDay)).close=99;
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",
+  nextDate:"2026-11-26",liveTradingEnabled:false,
+  markets:{
+   BTC:{dailyCandles:daily,fourHourCandles:fourHour,tradesFetched:1000,tradesFetchedByDate:trackedCounts,lastHistoryDate:"2026-11-26"},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0,tradesFetchedByDate:{}}
+  }
+ }));
+ globalThis.fetch=async()=>new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:100.1,last:100.05}}),{status:200,headers:{"Content-Type":"application/json"}});
+ try {
+  const result=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},"2026-11-26T00:00:00.000Z",null,{includeShadowBacktest:false});
+  const btc=result.markets.find(market=>market.coin==="BTC");
+  assert.equal(btc.history.historyIntegrityStatus,"BACKFILLING_WITH_UNVERIFIED_CACHED_DAYS");
+  assert.equal(btc.history.historyIntegrityReason,"DAILY_FOUR_HOUR_AGGREGATE_MISMATCH");
+  assert.deepEqual(btc.history.crossTimeframeMismatchDays,[mismatchDay]);
+  assert.equal(btc.history.unverifiedDailyDays,1);
+  assert.equal(btc.history.unverifiedFourHourDays,1);
+ } finally { globalThis.fetch=originalFetch; }
+});
+
 test("CoinSpot MTF excludes cached candles that are not reconciled to the completed-order date ledger", async () => {
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const day=24*60*60*1000,fourHours=4*60*60*1000;
@@ -713,6 +763,9 @@ test("CoinSpot MTF excludes cached candles that are not reconciled to the comple
    const timestamp=firstDay+dayIndex*day+slot*fourHours;
    fourHour.push({timestamp:new Date(timestamp).toISOString(),open:100,high:101,low:99,close:100,volume:1,tradeCount:1});
   }
+ }
+ for (const candle of daily) {
+  if (Object.hasOwn(trackedCounts, candle.timestamp.slice(0, 10))) candle.volume = 6;
  }
  const untrackedRecentStart=Date.parse("2026-09-18T04:00:00.000Z");
  for(let index=0;index<420;index++){
@@ -1001,6 +1054,16 @@ test("CoinSpot MTF identifies a verified zero-trade interval without fabricating
   multipleGaps.markets.ETH.fourHourCandles=multiplegapsBars(multipleGaps.markets.ETH.fourHourCandles);
   multipleGaps.markets.ETH.dailyCandles.find(c=>c.timestamp==="2026-11-22T00:00:00.000Z").tradeCount=126;
   multipleGaps.markets.ETH.tradesFetchedByDate["2026-11-22"]=126;
+  const multiGapHistory=multipleGaps.markets.ETH;
+  const multiGapDayBars=multiGapHistory.fourHourCandles
+   .filter(candle=>candle.timestamp.startsWith("2026-11-22"))
+   .slice().sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp));
+  const multiGapDaily=multiGapHistory.dailyCandles.find(candle=>candle.timestamp==="2026-11-22T00:00:00.000Z");
+  multiGapDaily.open=multiGapDayBars[0].open;
+  multiGapDaily.high=Math.max(...multiGapDayBars.map(candle=>candle.high));
+  multiGapDaily.low=Math.min(...multiGapDayBars.map(candle=>candle.low));
+  multiGapDaily.close=multiGapDayBars.at(-1).close;
+  multiGapDaily.volume=multiGapDayBars.reduce((sum,candle)=>sum+candle.volume,0);
   kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify(multipleGaps));
   const multiGapResult=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},now);
   const multiGapEth=multiGapResult.markets.find(m=>m.coin==="ETH");
@@ -1199,6 +1262,9 @@ test("CoinSpot MTF allows validated signal history while excluding stale unverif
   open:100,high:101,low:99,close:100,volume:1,tradeCount:6
  }));
  const trackedCounts=Object.fromEntries(daily.slice(12,122).map(candle=>[candle.timestamp.slice(0,10),6]));
+ for (const candle of daily) {
+  if (Object.hasOwn(trackedCounts, candle.timestamp.slice(0, 10))) candle.volume = 6;
+ }
  const fourHourStart=Date.parse("2026-10-23T00:00:00.000Z");
  const fourHourBars=Array.from({length:210},(_,index)=>({
   timestamp:new Date(fourHourStart+index*fourHours).toISOString(),
