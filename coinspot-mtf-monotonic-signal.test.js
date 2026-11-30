@@ -59,9 +59,12 @@ function btcMarket(now, signalAt, { dailyTrend = true, bid = 1000, ask = 1000.1 
       indicators: {
         dailyClose: 1000, dailyEma100: dailyTrend ? 990 : 1010,
         dailyTrendDistancePct: (1000 / (dailyTrend ? 990 : 1010) - 1) * 100,
-        fourHourClose: 1000, fourHourEma20: 1000, fourHourEma50: 1001, fourHourEma200: 1000,
+        fourHourOpen: 999, fourHourClose: 1000, fourHourEma20: 1000,
+        previousFourHourAt: iso(Date.parse(signalAt) - 4 * HOUR), previousFourHourClose: 1000, previousFourHourEma20: 999,
+        fourHourEma50: 1001, fourHourEma200: 1000, fourHourEma200Prior: 1000 / 1.01,
         fourHourTrendSpreadPct: 0.1, longTrendSlopePct: 1,
         atr20: 2.5, atrPct: 0.25, breakoutVotes: 3,
+        breakoutLevels: [{lookback:20,priorHigh:990},{lookback:55,priorHigh:980},{lookback:100,priorHigh:970}],
         fourHourActualCandles: 720,
         spreadBps: (ask - bid) / midpoint * 10000
       },

@@ -210,11 +210,12 @@ export function evaluateEdgeBreakoutSignal({
   const channel = [20, 55, 100].map(lookback => ({
     lookback, high: donchianHigh(fourHour, lookback)
   }));
-  const votes = channel.filter(level => signalBar.close > level.high).length;
+  // Trigger counts and reclaim booleans use the same rounded values exported below.
+  const votes = channel.filter(level => round(signalBar.close) > round(level.high)).length;
   const previousSignalBar = fourHour.at(-2);
   const adjacentSignalBars = Date.parse(signalBar.timestamp) - Date.parse(previousSignalBar.timestamp) === PERIOD_4H;
-  const pullbackReclaim = adjacentSignalBars && previousSignalBar.close <= priorFourHourEma20 &&
-    signalBar.close > fourHourEma20 && signalBar.close > signalBar.open;
+  const pullbackReclaim = adjacentSignalBars && round(previousSignalBar.close) <= round(priorFourHourEma20) &&
+    round(signalBar.close) > round(fourHourEma20) && round(signalBar.close) > round(signalBar.open);
   const breakoutTrigger = votes >= 2;
   const entryTrigger = breakoutTrigger || pullbackReclaim;
   const checks = {
@@ -252,10 +253,15 @@ export function evaluateEdgeBreakoutSignal({
     indicators: {
       dailyClose: round(dailyBar.close), dailyEma100: round(dailyEma100),
       dailyTrendDistancePct: round((dailyBar.close / dailyEma100 - 1) * 100),
-      fourHourClose: round(signalBar.close), fourHourEma20: round(fourHourEma20),
+      fourHourOpen: round(signalBar.open), fourHourClose: round(signalBar.close),
+      fourHourEma20: round(fourHourEma20),
+      previousFourHourAt: previousSignalBar.timestamp,
+      previousFourHourClose: round(previousSignalBar.close),
+      previousFourHourEma20: round(priorFourHourEma20),
       fourHourEma50: round(ema50), fourHourEma200: round(ema200),
+      fourHourEma200Prior: round(priorEma200),
       fourHourTrendSpreadPct: round((ema50 / ema200 - 1) * 100),
-      longTrendSlopePct: round((ema200 / priorEma200 - 1) * 100),
+      longTrendSlopePct: round((round(ema200) / round(priorEma200) - 1) * 100),
       atr20: round(volatility), atrPct: round(volatilityPct * 100), breakoutVotes: votes,
       fourHourActualCandles: fourHour.length,
       fourHourElapsedIntervals: elapsedIntervals,

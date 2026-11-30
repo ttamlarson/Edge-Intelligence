@@ -389,8 +389,14 @@ function isMtfEntryCandidate(m, now) {
   const fourHourEma20 = indicators?.fourHourEma20;
   const fourHourEma50 = indicators?.fourHourEma50;
   const fourHourEma200 = indicators?.fourHourEma200;
+  const fourHourEma200Prior = indicators?.fourHourEma200Prior;
   const fourHourTrendSpreadPct = indicators?.fourHourTrendSpreadPct;
   const longTrendSlopePct = indicators?.longTrendSlopePct;
+  const fourHourOpen = indicators?.fourHourOpen;
+  const previousFourHourAt = indicators?.previousFourHourAt;
+  const previousFourHourClose = indicators?.previousFourHourClose;
+  const previousFourHourEma20 = indicators?.previousFourHourEma20;
+  const breakoutLevels = indicators?.breakoutLevels;
   const atrPct = indicators?.atrPct;
   const signalSpreadBps = indicators?.spreadBps;
   const fourHourActualCandles = indicators?.fourHourActualCandles;
@@ -399,16 +405,33 @@ function isMtfEntryCandidate(m, now) {
     ? (dailyClose / dailyEma100 - 1) * 100 : Number.NaN;
   const expectedFourHourTrendSpreadPct = positiveFinite(fourHourEma50) && positiveFinite(fourHourEma200)
     ? (fourHourEma50 / fourHourEma200 - 1) * 100 : Number.NaN;
+  const expectedLongTrendSlopePct = positiveFinite(fourHourEma200) && positiveFinite(fourHourEma200Prior)
+    ? (fourHourEma200 / fourHourEma200Prior - 1) * 100 : Number.NaN;
   const expectedAtrPct = positiveFinite(atr) && positiveFinite(fourHourClose)
     ? atr / fourHourClose * 100 : Number.NaN;
+  const breakoutLookbacks = [20, 55, 100];
+  const breakoutLevelsValid = Array.isArray(breakoutLevels) && breakoutLevels.length === breakoutLookbacks.length &&
+    breakoutLevels.every((level, index) => level && level.lookback === breakoutLookbacks[index] && positiveFinite(level.priorHigh));
+  const expectedBreakoutVotes = breakoutLevelsValid
+    ? breakoutLevels.filter(level => fourHourClose > level.priorHigh).length
+    : Number.NaN;
+  const pullbackEvidenceValid = validTimestamp(signal?.signalAt) && validTimestamp(previousFourHourAt) &&
+    signalAt - Date.parse(previousFourHourAt) === FOUR_HOUR_MS &&
+    positiveFinite(fourHourOpen) && positiveFinite(previousFourHourClose) && positiveFinite(previousFourHourEma20);
+  const expectedPullbackReclaim = pullbackEvidenceValid &&
+    previousFourHourClose <= previousFourHourEma20 &&
+    fourHourClose > fourHourEma20 && fourHourClose > fourHourOpen;
   const signalAtClose = signalAt + FOUR_HOUR_MS;
   const ageAfterSignalClose = scanAt - signalAtClose;
   const entryModel = signal?.entryModel;
   const triggerEvidenceValid =
+    breakoutLevelsValid && Number.isSafeInteger(breakoutVotes) && breakoutVotes === expectedBreakoutVotes &&
+    pullbackEvidenceValid &&
     typeof checks?.breakoutVotes === "boolean" &&
     typeof checks?.pullbackReclaim === "boolean" &&
     checks?.entryTrigger === (checks.breakoutVotes || checks.pullbackReclaim) &&
-    checks?.breakoutVotes === (Number.isSafeInteger(breakoutVotes) && breakoutVotes >= 2) &&
+    checks?.breakoutVotes === (breakoutVotes >= 2) &&
+    checks?.pullbackReclaim === expectedPullbackReclaim &&
     (entryModel === "DONCHIAN_BREAKOUT"
       ? checks?.breakoutVotes === true
       : entryModel === "PULLBACK_RECLAIM" &&
@@ -422,12 +445,18 @@ function isMtfEntryCandidate(m, now) {
     positiveFinite(fourHourEma20) &&
     positiveFinite(fourHourEma50) &&
     positiveFinite(fourHourEma200) &&
+    positiveFinite(fourHourEma200Prior) &&
+    positiveFinite(fourHourOpen) &&
+    positiveFinite(previousFourHourClose) &&
+    positiveFinite(previousFourHourEma20) &&
     positiveFinite(longTrendSlopePct) &&
     positiveFinite(atrPct) &&
     dailyClose > dailyEma100 &&
     fourHourEma50 > fourHourEma200 &&
     Number.isFinite(dailyTrendDistancePct) && dailyTrendDistancePct > 0 &&
     Number.isFinite(fourHourTrendSpreadPct) && fourHourTrendSpreadPct > 0 &&
+    Number.isFinite(expectedLongTrendSlopePct) && expectedLongTrendSlopePct > 0 &&
+    withinMetricTolerance(longTrendSlopePct, expectedLongTrendSlopePct) &&
     atrPct >= 0.2 && atrPct <= 12 &&
     Number.isFinite(signalSpreadBps) && signalSpreadBps >= 0 &&
     signalSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps &&

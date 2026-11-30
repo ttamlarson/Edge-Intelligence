@@ -25,7 +25,13 @@ function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,ent
  const dailyTrendDistancePct=(ask/dailyEma100-1)*100;
  const fourHourEma50=Math.round(ask*1.001*100)/100;
  const fourHourEma200=ask;
+ const fourHourEma200Prior=fourHourEma200/1.0005;
  const fourHourTrendSpreadPct=(fourHourEma50/fourHourEma200-1)*100;
+ const fourHourOpen=ask*.9995;
+ const previousFourHourAt=new Date(Date.parse(signalAt)-4*60*60*1000).toISOString();
+ const previousFourHourClose=entryModel==="PULLBACK_RECLAIM"?ask*.998:ask;
+ const previousFourHourEma20=ask*.999;
+ const breakoutLevels=[20,55,100].map((lookback,index)=>({lookback,priorHigh:ask*(entryModel==="DONCHIAN_BREAKOUT"?[.99,.98,.97][index]:[1.01,1.02,1.03][index])}));
  const spreadBps=(ask-bid)/((ask+bid)/2)*10000;
  return {coin,pair:coin+"/AUD",history:validatedHistory(signalAt,ask),
   quote:{pair:coin+"/AUD",bid,ask,last:ask,spreadBps,retrievedAt},
@@ -34,9 +40,11 @@ function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,ent
    signalAt,entryModel,triggerModel:entryModel,marketRegime:"BULLISH",
    indicators:{
     dailyClose:ask,dailyEma100,dailyTrendDistancePct,
-    fourHourClose:ask,fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,fourHourEma50,fourHourEma200,fourHourTrendSpreadPct,
+    fourHourOpen,fourHourClose:ask,fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,
+    previousFourHourAt,previousFourHourClose,previousFourHourEma20,
+    fourHourEma50,fourHourEma200,fourHourEma200Prior,fourHourTrendSpreadPct,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1000/ask*100,
-    breakoutVotes,fourHourActualCandles:720,spreadBps
+    breakoutVotes,breakoutLevels,fourHourActualCandles:720,spreadBps
    },
    risk:{
     initialStopDistance:2500,
@@ -1005,6 +1013,13 @@ test("rejects malformed or contradictory MTF candidate indicator evidence before
   ["array long-term slope", market => { market.signal.indicators.longTrendSlopePct = [0.05]; }],
   ["zero long-term slope", market => { market.signal.indicators.longTrendSlopePct = 0; }],
   ["negative long-term slope", market => { market.signal.indicators.longTrendSlopePct = -0.05; }],
+  ["prior EMA200 contradicts positive slope", market => { market.signal.indicators.fourHourEma200Prior = market.signal.indicators.fourHourEma200 * 1.01; }],
+  ["inconsistent long-term slope percentage", market => { market.signal.indicators.longTrendSlopePct += 0.5; }],
+  ["missing Donchian prior highs", market => { delete market.signal.indicators.breakoutLevels; }],
+  ["reordered Donchian lookbacks", market => { market.signal.indicators.breakoutLevels.reverse(); }],
+  ["string Donchian prior high", market => { market.signal.indicators.breakoutLevels[0].priorHigh = String(market.signal.indicators.breakoutLevels[0].priorHigh); }],
+  ["breakout vote count contradicts prior highs", market => { market.signal.indicators.breakoutLevels[0].priorHigh = market.signal.indicators.fourHourClose + 1; }],
+  ["non-adjacent previous four-hour candle", market => { market.signal.indicators.previousFourHourAt = new Date(Date.parse(market.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString(); }],
   ["string daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = "1"; }],
   ["negative daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = -1; }],
   ["daily close/EMA contradicts bullish gate", market => { market.signal.indicators.dailyClose = market.signal.indicators.dailyEma100 * 0.99; }],
@@ -1046,8 +1061,32 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
    market.signal.entryModel = "PULLBACK_RECLAIM";
    market.signal.triggerModel = "PULLBACK_RECLAIM";
    market.signal.indicators.breakoutVotes = 0;
+   market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
    market.signal.checks.breakoutVotes = false;
    market.signal.checks.pullbackReclaim = false;
+  }],
+  ["pullback reclaim previous close does not recover below EMA20", market => {
+   market.signal.entryModel = "PULLBACK_RECLAIM";
+   market.signal.triggerModel = "PULLBACK_RECLAIM";
+   market.signal.indicators.breakoutVotes = 0;
+   market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
+   market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose * 0.999;
+   market.signal.checks.breakoutVotes = false;
+   market.signal.checks.pullbackReclaim = true;
+   market.signal.checks.entryTrigger = true;
+  }],
+  ["pullback reclaim candle is not bullish", market => {
+   market.signal.entryModel = "PULLBACK_RECLAIM";
+   market.signal.triggerModel = "PULLBACK_RECLAIM";
+   market.signal.indicators.breakoutVotes = 0;
+   market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
+   market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose - 0.5;
+   market.signal.indicators.previousFourHourClose = market.signal.indicators.fourHourEma20 - 1;
+   market.signal.indicators.previousFourHourEma20 = market.signal.indicators.fourHourEma20;
+   market.signal.indicators.fourHourOpen = market.signal.indicators.fourHourClose + 1;
+   market.signal.checks.breakoutVotes = false;
+   market.signal.checks.pullbackReclaim = true;
+   market.signal.checks.entryTrigger = true;
   }],
   ["missing next executable quote requirement", market => { market.signal.execution.requiresNextExecutableQuote = false; }],
   ["altered stop reference", market => { market.signal.risk.stopReference = "signal close"; }],

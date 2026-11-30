@@ -341,3 +341,10 @@
 - [ ] Confirm accepted offset-aware timestamps are normalized to canonical UTC before Sydney-session duplicate detection and chronological folds.
 - [ ] Confirm current/versioned ASX AI reviews require DataCedar HTTPS source metadata, raw daily ASX/AUD provenance, provider row counts, SHA-256 scope, and retrieval → request → review chronology before entering calibration diagnostics.
 - [ ] Confirm legacy unversioned calibration rows remain explicitly separated as legacy compatibility and are not accepted as current-policy evidence.
+
+## 2026-11-30 MTF trigger-evidence regression checks
+
+- [x] Paper-entry validation recomputes the EMA200 slope from current/prior EMA200 values and rejects a contradictory or missing prior value.
+- [x] Donchian votes are reconstructed from exactly the 20/55/100 prior-high levels; missing, reordered, coercible or inconsistent levels fail closed.
+- [x] Pullback reclaim is reconstructed from the adjacent prior candle timestamp, prior close/EMA20, and current open/close; non-adjacent or contradictory evidence fails closed.
+- [x] Valid Donchian and pullback candidates remain covered by deterministic paper-only fixtures; no live execution path or risk setting is changed.

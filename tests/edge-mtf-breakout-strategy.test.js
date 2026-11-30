@@ -36,6 +36,15 @@ test("multi-timeframe breakout requires completed daily and four-hour candles", 
   assert.ok(signal.indicators.dailyTrendDistancePct > 0);
   assert.ok(signal.indicators.fourHourTrendSpreadPct > 0);
   assert.ok(signal.indicators.longTrendSlopePct > 0);
+  assert.ok(signal.indicators.fourHourEma200Prior > 0);
+  assert.ok(Math.abs(signal.indicators.longTrendSlopePct -
+    (signal.indicators.fourHourEma200 / signal.indicators.fourHourEma200Prior - 1) * 100) < 0.000001);
+  assert.equal(signal.indicators.fourHourOpen, fourHourCandles.at(-1).open);
+  assert.equal(signal.indicators.previousFourHourAt, fourHourCandles.at(-2).timestamp);
+  assert.equal(signal.indicators.previousFourHourClose, fourHourCandles.at(-2).close);
+  assert.equal(signal.indicators.breakoutVotes, signal.indicators.breakoutLevels.filter(level =>
+    signal.indicators.fourHourClose > level.priorHigh).length);
+  assert.deepEqual(signal.indicators.breakoutLevels.map(level => level.lookback), [20,55,100]);
   assert.equal(signal.entryModel, "DONCHIAN_BREAKOUT");
   assert.equal(signal.checks.entryTrigger, true);
   assert.equal(signal.risk.riskBudgetPct, 0.5);
@@ -56,6 +65,10 @@ test("bullish four-hour EMA20 reclaim creates a pullback entry without a Donchia
   assert.equal(signal.checks.pullbackReclaim, true);
   assert.equal(signal.checks.entryTrigger, true);
   assert.equal(signal.entryModel, "PULLBACK_RECLAIM");
+  assert.equal(signal.indicators.previousFourHourAt, fourHourCandles.at(-2).timestamp);
+  assert.ok(signal.indicators.previousFourHourClose <= signal.indicators.previousFourHourEma20);
+  assert.ok(signal.indicators.fourHourClose > signal.indicators.fourHourEma20);
+  assert.ok(signal.indicators.fourHourClose > signal.indicators.fourHourOpen);
   assert.equal(signal.status, "BUY_CANDIDATE_PAPER_ONLY");
 });
 
