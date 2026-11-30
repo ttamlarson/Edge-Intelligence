@@ -510,24 +510,73 @@ function isCanonicalCoinSpotUtcDate(value) {
 
 function minimumCoinSpotMtfHistoryRevision(snapshot) {
   const consistency = snapshot?.historySyncConsistency;
-  if (!consistency || typeof consistency !== "object" || Array.isArray(consistency)) return null;
   const previousGuard = snapshot?.historyRevisionGuard;
+  const unverifiable = (message, actualLastSyncAt = null, actualNextDate = null) => {
+    const error = new Error(message);
+    error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
+    const hasTrustedPreviousRevision = ["VALIDATED", "STALE", "UNVERIFIABLE"].includes(previousGuard?.status);
+    error.historyRevisionGuard = {
+      status: "UNVERIFIABLE",
+      expectedLastSyncAt: hasTrustedPreviousRevision ? previousGuard.expectedLastSyncAt : null,
+      expectedNextDate: hasTrustedPreviousRevision ? previousGuard.expectedNextDate : null,
+      actualLastSyncAt,
+      actualNextDate
+    };
+    throw error;
+  };
+
+  if (consistency === undefined || consistency === null) {
+    const lastSyncAt = previousGuard?.expectedLastSyncAt ?? null;
+    const nextDate = previousGuard?.expectedNextDate ?? null;
+    if (["VALIDATED", "STALE", "UNVERIFIABLE"].includes(previousGuard?.status) &&
+        isCanonicalCoinSpotIso(lastSyncAt) && isCanonicalCoinSpotUtcDate(nextDate) &&
+        isCanonicalCoinSpotIso(snapshot?.lastScanAt) &&
+        Date.parse(lastSyncAt) <= Date.parse(snapshot.lastScanAt)) {
+      return { lastSyncAt, nextDate };
+    }
+    return unverifiable("CoinSpot MTF status snapshot is missing a verifiable history revision; history sync and new paper entries are blocked.");
+  }
+  if (typeof consistency !== "object" || Array.isArray(consistency)) {
+    return unverifiable("CoinSpot MTF status snapshot contains malformed history revision metadata; history sync and new paper entries are blocked.");
+  }
+
+  const supportedStatuses = new Set([
+    "CONSISTENT_IN_MEMORY_SNAPSHOT",
+    "BLOCKED_SYNC_ERROR",
+    "BLOCKED_STALE_PERSISTED_HISTORY",
+    "BLOCKED_UNVERIFIABLE_PERSISTED_HISTORY",
+    "MISMATCH",
+    "UNVERIFIABLE"
+  ]);
+  if (!supportedStatuses.has(consistency.status)) {
+    return unverifiable(
+      "CoinSpot MTF status snapshot contains an unsupported history revision status; history sync and new paper entries are blocked.",
+      consistency.historyLastSyncAt ?? null,
+      consistency.historyNextDate ?? null
+    );
+  }
+
   const lastSyncAt = consistency.historyLastSyncAt ?? previousGuard?.expectedLastSyncAt ?? null;
   const nextDate = consistency.historyNextDate ?? previousGuard?.expectedNextDate ?? null;
   if (lastSyncAt === null && nextDate === null) {
-    if (["CONSISTENT_IN_MEMORY_SNAPSHOT", "MISMATCH", "UNVERIFIABLE"].includes(consistency.status)) {
-      const error = new Error("CoinSpot MTF status snapshot claims a consistent history revision but does not contain a verifiable cursor; no history or ledger writes were attempted.");
-      error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
-      throw error;
-    }
-    return null;
+    // A provider error before the first confirmed history revision is retryable.
+    // An unverifiable/mismatched snapshot is not: there is no safe cursor to trust.
+    if (consistency.status === "BLOCKED_SYNC_ERROR" &&
+        (!previousGuard || previousGuard.status === "NOT_REQUIRED")) return null;
+    return unverifiable(
+      "CoinSpot MTF status snapshot claims a confirmed or blocked history revision but does not contain a verifiable cursor; history sync and new paper entries are blocked.",
+      lastSyncAt,
+      nextDate
+    );
   }
   if (!isCanonicalCoinSpotIso(lastSyncAt) || !isCanonicalCoinSpotUtcDate(nextDate) ||
       !isCanonicalCoinSpotIso(snapshot?.lastScanAt) ||
       Date.parse(lastSyncAt) > Date.parse(snapshot.lastScanAt)) {
-    const error = new Error("CoinSpot MTF status snapshot contains a malformed or future history revision; no history or ledger writes were attempted.");
-    error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
-    throw error;
+    return unverifiable(
+      "CoinSpot MTF status snapshot contains a malformed or future history revision; history sync and new paper entries are blocked.",
+      lastSyncAt,
+      nextDate
+    );
   }
   const hasStrategyRevision = consistency.strategyLastSyncAt !== null && consistency.strategyLastSyncAt !== undefined ||
     consistency.strategyNextDate !== null && consistency.strategyNextDate !== undefined;
@@ -536,13 +585,14 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
         (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate)) ||
       (hasStrategyRevision &&
         (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate))) {
-    const error = new Error("CoinSpot MTF status snapshot contains conflicting history revisions; no history or ledger writes were attempted.");
-    error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
-    throw error;
+    return unverifiable(
+      "CoinSpot MTF status snapshot contains conflicting history revisions; history sync and new paper entries are blocked.",
+      lastSyncAt,
+      nextDate
+    );
   }
   return { lastSyncAt, nextDate };
 }
-
 function coinSpotMtfHistoryRevisionGuard(state, minimumRevision, scanAt = null) {
   const expectedLastSyncAt = minimumRevision?.lastSyncAt ?? null;
   const expectedNextDate = minimumRevision?.nextDate ?? null;
@@ -1665,6 +1715,8 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   const statusKey = "coinspot-mtf-paper-status-global-v1";
   let account;
   let minimumHistoryRevision = null;
+  let historyRevisionMetadataError = null;
+  let historyRevisionMetadataGuard = null;
   const stored = await env.EDGE_KV.get(accountKey);
   if (stored === null || stored === undefined) {
     const existingStatus = await env.EDGE_KV.get(statusKey);
@@ -1688,7 +1740,28 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
       if (!statusSnapshot || typeof statusSnapshot !== "object" || Array.isArray(statusSnapshot)) {
         throw new HttpError(409, "CoinSpot MTF paper status snapshot is invalid; existing ledger was preserved.");
       }
-      minimumHistoryRevision = minimumCoinSpotMtfHistoryRevision(statusSnapshot);
+      try {
+        minimumHistoryRevision = minimumCoinSpotMtfHistoryRevision(statusSnapshot);
+      } catch (error) {
+        historyRevisionMetadataError = String(error?.message || "CoinSpot MTF history revision metadata is unverifiable.")
+          .replace(/\s+/g, " ").slice(0, 220);
+        historyRevisionMetadataGuard = error?.historyRevisionGuard || {
+          status: "UNVERIFIABLE",
+          expectedLastSyncAt: statusSnapshot.historyRevisionGuard?.expectedLastSyncAt ?? null,
+          expectedNextDate: statusSnapshot.historyRevisionGuard?.expectedNextDate ?? null,
+          actualLastSyncAt: statusSnapshot.historySyncConsistency?.historyLastSyncAt ?? null,
+          actualNextDate: statusSnapshot.historySyncConsistency?.historyNextDate ?? null
+        };
+        const lastSyncAt = historyRevisionMetadataGuard.expectedLastSyncAt;
+        const nextDate = historyRevisionMetadataGuard.expectedNextDate;
+        if (isCanonicalCoinSpotIso(lastSyncAt) && isCanonicalCoinSpotUtcDate(nextDate) &&
+            isCanonicalCoinSpotIso(statusSnapshot.lastScanAt) &&
+            Date.parse(lastSyncAt) <= Date.parse(statusSnapshot.lastScanAt)) {
+          // Preserve the last known-good lower bound for the next scan, but do
+          // not advance history while the current status metadata is unverifiable.
+          minimumHistoryRevision = { lastSyncAt, nextDate };
+        }
+      }
       const consistency = coinSpotMtfLedgerSyncConsistency(account, statusSnapshot);
       if (consistency.status === "UNVERIFIABLE") {
         throw new HttpError(409, "CoinSpot MTF paper status snapshot timestamps cannot be reconciled with the persisted ledger; no history or ledger writes were attempted.");
@@ -1703,14 +1776,17 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   if (clock < Date.parse(account.updatedAt)) {
     throw new HttpError(409, "CoinSpot MTF paper scan timestamp is older than the stored ledger; history and ledger were not changed.");
   }
-  let historySync = null, syncError = null, backfillDaysProcessed = 0;
+  let historySync = null, syncError = historyRevisionMetadataError, backfillDaysProcessed = 0;
   let syncedHistoryState = null;
-  let historyRevisionGuard = { status: "NOT_REQUIRED", expectedLastSyncAt: null, expectedNextDate: null, actualLastSyncAt: null, actualNextDate: null };
+  let historyRevisionGuard = historyRevisionMetadataGuard || {
+    status: "NOT_REQUIRED", expectedLastSyncAt: null, expectedNextDate: null,
+    actualLastSyncAt: null, actualNextDate: null
+  };
   const backfillDaysRequested = Math.max(1, Math.min(4, Number(backfillDays) || 1));
   let historyRequestsThisScan = 0;
   let historyRequestBudgetThisScan = 36;
   let providerProbeBudgetGuardApplied = false;
-  if (env.COINSPOT_READONLY_KEY && env.COINSPOT_READONLY_SECRET) {
+  if (!syncError && env.COINSPOT_READONLY_KEY && env.COINSPOT_READONLY_SECRET) {
     for (let i = 0; i < backfillDaysRequested; i++) {
       const remainingRequestBudget = Math.max(0, historyRequestBudgetThisScan - historyRequestsThisScan);
       const maxRequestsPerMarket = Math.min(
@@ -1757,7 +1833,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
         break;
       }
     }
-  } else syncError = "CoinSpot Read Only API credentials are not configured.";
+  } else if (!syncError) syncError = "CoinSpot Read Only API credentials are not configured.";
   const emptyHistoryState = {
     mode: "COINSPOT_AUD_RESEARCH_ONLY",
     status: "DATA_OR_SYNC_WARNING",
