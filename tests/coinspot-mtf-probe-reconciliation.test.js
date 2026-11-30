@@ -92,3 +92,94 @@ test("CoinSpot sub-day epoch-ms history fails closed when partition totals omit 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+const VALID_PROBE_AT = "2026-11-29T13:15:37.222Z";
+
+function validatedProviderProbeState() {
+  const date = VALID_PROBE_AT.slice(0, 10);
+  const dayStart = Date.parse(date + "T00:00:00.000Z");
+  const markets = ["BTC", "ETH"].map(coin => {
+    const partitionHistory = [0, 12].map((hour, index) => {
+      const startMs = dayStart + hour * 60 * 60 * 1000;
+      const endMs = startMs + 12 * 60 * 60 * 1000;
+      const variants = [
+        { format: "epoch", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0, sampleOrderAt: null },
+        { format: "epoch-string", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0, sampleOrderAt: null },
+        { format: "epoch-ms", rawBuyOrders: 1, rawSellOrders: 1, validAudTrades: 2, outOfRangeTrades: 0, sampleOrderAt: new Date(startMs + (index + 1) * 60 * 60 * 1000).toISOString() }
+      ];
+      return {
+        startAt: new Date(startMs).toISOString(),
+        endAt: new Date(endMs).toISOString(),
+        ...variants[2],
+        variants
+      };
+    });
+    const readOnlyHistory = {
+      date,
+      queryFormat: "date",
+      rawBuyOrders: 2,
+      rawSellOrders: 2,
+      validAudTrades: 4,
+      outOfRangeTrades: 0,
+      sampleOrderAt: new Date(dayStart + 19 * 60 * 60 * 1000).toISOString(),
+      marketsSeen: [coin + "/AUD"],
+      partitionHistory,
+      partitionValidation: {
+        version: 1,
+        status: "VALIDATED",
+        reason: "FULL_DAY_AND_PARTITIONS_RECONCILED",
+        fullDayTradeCount: 4,
+        partitionTradeCount: 4,
+        fullDayRawBuyOrders: 2,
+        fullDayRawSellOrders: 2,
+        partitionRawBuyOrders: 2,
+        partitionRawSellOrders: 2,
+        fullDayOutOfRangeTrades: 0,
+        partitionOutOfRangeTrades: 0
+      }
+    };
+    return { coin, pair: coin + "/AUD", readOnlyHistory };
+  });
+  return {
+    lastProviderProbeAt: VALID_PROBE_AT,
+    providerProbe: {
+      checkedAt: VALID_PROBE_AT,
+      readOnlyStatus: "AUTHENTICATED",
+      markets
+    }
+  };
+}
+
+test("CoinSpot MTF provider-probe cache stays fresh only with authenticated reconciled BTC/AUD and ETH/AUD evidence", () => {
+  const state = validatedProviderProbeState();
+  const withinFreshWindow = Date.parse(VALID_PROBE_AT) + 23 * 60 * 60 * 1000;
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(state, withinFreshWindow), false);
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(state, Date.parse(VALID_PROBE_AT) + 24 * 60 * 60 * 1000), true);
+});
+
+test("CoinSpot MTF provider-probe cache refreshes when read-only authentication or checkedAt provenance is invalid", () => {
+  const unauthenticated = validatedProviderProbeState();
+  unauthenticated.providerProbe.readOnlyStatus = "FAILED";
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(unauthenticated, Date.parse(VALID_PROBE_AT) + 60_000), true);
+
+  const mismatchedClock = validatedProviderProbeState();
+  mismatchedClock.providerProbe.checkedAt = "2026-11-29T13:10:37.222Z";
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(mismatchedClock, Date.parse(VALID_PROBE_AT) + 60_000), true);
+});
+
+test("CoinSpot MTF provider-probe cache refreshes when pair identity or recorded partition reconciliation is invalid", () => {
+  const wrongPair = validatedProviderProbeState();
+  wrongPair.providerProbe.markets[0].pair = "BTC/USD";
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(wrongPair, Date.parse(VALID_PROBE_AT) + 60_000), true);
+
+  const mismatchedValidation = validatedProviderProbeState();
+  mismatchedValidation.providerProbe.markets[1].readOnlyHistory.partitionValidation.partitionTradeCount = 3;
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(mismatchedValidation, Date.parse(VALID_PROBE_AT) + 60_000), true);
+});
+
+test("CoinSpot MTF provider-probe cache refreshes when raw epoch-ms partitions no longer reconcile", () => {
+  const mismatchedPartition = validatedProviderProbeState();
+  mismatchedPartition.providerProbe.markets[0].readOnlyHistory.partitionHistory[1].variants[2].validAudTrades = 1;
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(mismatchedPartition, Date.parse(VALID_PROBE_AT) + 60_000), true);
+});
