@@ -69,8 +69,7 @@ function validMtfRiskEvidence(record, isOpenPosition = false, expectedEntryEquit
   // fallback to the permissive legacy validation path.
   const versionedRiskEvidence = [
     "referenceAsk", "referenceBid", "entryEquityAud", "entryCashAvailableAud",
-    "dailyLossAtEntryAud", "riskBudgetAud", "estimatedNetStopLossAud",
-    "riskBudgetUsePct", "costDragBps"
+    "dailyLossAtEntryAud"
   ].some(key => record?.[key] !== undefined && record?.[key] !== null);
   if (riskModelVersion === null) return costModelVersion !== 1 && !versionedRiskEvidence;
   if (riskModelVersion !== 1 || costModelVersion !== 1) return false;
