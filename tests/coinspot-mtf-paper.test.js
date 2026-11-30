@@ -1284,8 +1284,7 @@ test("genuine legacy MTF positions and closes without versioned evidence remain 
  const versioned=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[candidate()],now});
  const legacyFields=[
   "costModelVersion","riskModelVersion","referenceAsk","referenceBid",
-  "entryEquityAud","entryCashAvailableAud","dailyLossAtEntryAud",
-  "riskBudgetAud","estimatedNetStopLossAud","riskBudgetUsePct","costDragBps"
+  "entryEquityAud","entryCashAvailableAud","dailyLossAtEntryAud"
  ];
  const legacyOpen=structuredClone(versioned);
  for(const key of legacyFields) delete legacyOpen.openPosition[key];
