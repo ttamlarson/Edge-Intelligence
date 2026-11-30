@@ -33,6 +33,40 @@ test("CoinSpot MTF scheduler selects all eleven five-minute slots and reserves t
   );
 });
 
+test("CoinSpot MTF identifies the configured top-of-hour slot as reserved and observable", () => {
+  assert.equal(
+    __test.isCoinSpotMtfReservedScheduleSlot({ scheduledTime: scheduledAtMinute(0) }, configuredEnv),
+    true
+  );
+  assert.equal(
+    __test.isCoinSpotMtfReservedScheduleSlot({ scheduledTime: scheduledAtMinute(0) + 37_000 }, configuredEnv),
+    true,
+    "the reserved UTC minute may also carry Cloudflare's observed seconds offset"
+  );
+
+  for (const minute of [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]) {
+    assert.equal(
+      __test.isCoinSpotMtfReservedScheduleSlot({ scheduledTime: scheduledAtMinute(minute) }, configuredEnv),
+      false,
+      `eligible MTF minute ${minute} must not be reported as reserved`
+    );
+  }
+
+  for (const scheduledTime of [undefined, null, "bad", NaN, Infinity, 5.5, -1]) {
+    assert.equal(
+      __test.isCoinSpotMtfReservedScheduleSlot({ scheduledTime }, configuredEnv),
+      false,
+      "malformed scheduled timestamps must not create a reserved-slot event"
+    );
+  }
+
+  assert.equal(
+    __test.isCoinSpotMtfReservedScheduleSlot({ scheduledTime: scheduledAtMinute(0) }, {}),
+    false,
+    "a reserved MTF slot is reported only when its read-only prerequisites are configured"
+  );
+});
+
 test("CoinSpot MTF scheduler ignores non-five-minute cron invocations", () => {
   for (const minute of [1, 2, 3, 4, 6, 7, 9, 11, 14, 16, 59]) {
     assert.equal(
@@ -105,6 +139,8 @@ test("CoinSpot MTF operational documentation matches the eleven deployed five-mi
   assert.match(checklist, slots, "smoke checklist must document all eleven MTF slots");
   assert.doesNotMatch(readme, /CoinSpot runs at UTC :15, :30 and :45/);
   assert.doesNotMatch(checklist, /Verify :15, :30 and :45 run CoinSpot MTF alone/);
+  assert.match(readme, /COINSPOT_MTF_SCAN_RESERVED/);
+  assert.match(checklist, /COINSPOT_MTF_SCAN_RESERVED/);
   assert.match(checklist, /up to four historical UTC dates per CoinSpot MTF slot/);
   assert.doesNotMatch(checklist, /one UTC day per 15-minute cron|15-minute schedule|one historical UTC day per 15-minute invocation/);
   assert.match(readme, /36-request history-backfill budget per scan/);
