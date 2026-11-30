@@ -34,7 +34,7 @@ function candidate(coin="BTC",signalAt="2026-11-25T04:00:00.000Z",ask=100000,ent
    signalAt,entryModel,triggerModel:entryModel,marketRegime:"BULLISH",
    indicators:{
     dailyClose:ask,dailyEma100,dailyTrendDistancePct,
-    fourHourClose:ask,fourHourEma20:ask,fourHourEma50,fourHourEma200,fourHourTrendSpreadPct,
+    fourHourClose:ask,fourHourEma20:entryModel==="PULLBACK_RECLAIM"?ask*.999:ask,fourHourEma50,fourHourEma200,fourHourTrendSpreadPct,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1000/ask*100,
     breakoutVotes,fourHourActualCandles:720,spreadBps
    },
@@ -208,9 +208,9 @@ test("risk-aware MTF ranking prefers lower executable spread and persists the en
 test("MTF candidate ranking prioritises lower fee-adjusted stop-risk budget use",()=>{
  const riskLimited=candidate("BTC");
  const allocationLimited=candidate("ETH");
- allocationLimited.signal.indicators.atr20=100;
- allocationLimited.signal.indicators.atrPct=0.1;
- allocationLimited.signal.risk.initialStopDistance=250;
+ allocationLimited.signal.indicators.atr20=300;
+ allocationLimited.signal.indicators.atrPct=0.3;
+ allocationLimited.signal.risk.initialStopDistance=750;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[riskLimited,allocationLimited],now});
  assert.equal(opened.openPosition.coin,"ETH");
  assert.ok(opened.lastCandidateRanking[0].riskBudgetUsePct<opened.lastCandidateRanking[1].riskBudgetUsePct);
@@ -788,9 +788,9 @@ test("legacy closed trades still reconcile configured fees without reference-pri
 
 test("persisted MTF risk evidence rejects open positions above the allocation ceiling", () => {
  const lowAtr=candidate("ETH");
- lowAtr.signal.indicators.atr20=100;
- lowAtr.signal.indicators.atrPct=0.1;
- lowAtr.signal.risk.initialStopDistance=250;
+ lowAtr.signal.indicators.atr20=300;
+ lowAtr.signal.indicators.atrPct=0.3;
+ lowAtr.signal.risk.initialStopDistance=750;
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[lowAtr],now});
  assert.ok(opened.openPosition);
  const tampered=structuredClone(opened);
@@ -1007,12 +1007,16 @@ test("rejects malformed or contradictory MTF candidate indicator evidence before
   ["negative long-term slope", market => { market.signal.indicators.longTrendSlopePct = -0.05; }],
   ["string daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = "1"; }],
   ["negative daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = -1; }],
+  ["daily close/EMA contradicts bullish gate", market => { market.signal.indicators.dailyClose = market.signal.indicators.dailyEma100 * 0.99; }],
   ["inconsistent daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct += 0.5; }],
   ["string four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct = "0.1"; }],
   ["negative four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct = -0.1; }],
+  ["four-hour EMAs contradict bullish gate", market => { market.signal.indicators.fourHourEma50 = market.signal.indicators.fourHourEma200 * 0.99; }],
   ["inconsistent four-hour trend spread", market => { market.signal.indicators.fourHourTrendSpreadPct += 0.5; }],
   ["string ATR percent", market => { market.signal.indicators.atrPct = "1"; }],
   ["inconsistent ATR percent", market => { market.signal.indicators.atrPct *= 2; }],
+  ["ATR percent below strategy volatility floor", market => { market.signal.indicators.atr20 = 100; market.signal.indicators.atrPct = 0.1; market.signal.risk.initialStopDistance = 250; }],
+  ["ATR percent above strategy volatility ceiling", market => { market.signal.indicators.atr20 = 13000; market.signal.indicators.atrPct = 13; market.signal.risk.initialStopDistance = 32500; }],
   ["string signal spread", market => { market.signal.indicators.spreadBps = "10"; }],
   ["missing actual candle count", market => { delete market.signal.indicators.fourHourActualCandles; }],
   ["inconsistent actual candle count", market => { market.signal.indicators.fourHourActualCandles = 210; }],
@@ -1037,6 +1041,7 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
   ["mismatched trigger model", market => { market.signal.triggerModel = "PULLBACK_RECLAIM"; }],
   ["breakout vote count disagrees with breakout gate", market => { market.signal.indicators.breakoutVotes = 1; }],
   ["entry trigger disagrees with alternatives", market => { market.signal.checks.entryTrigger = false; }],
+  ["pullback reclaim does not clear EMA20", market => { market.signal.entryModel = "PULLBACK_RECLAIM"; market.signal.triggerModel = "PULLBACK_RECLAIM"; market.signal.checks.breakoutVotes = false; market.signal.checks.pullbackReclaim = true; market.signal.indicators.breakoutVotes = 0; market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose; }],
   ["pullback entry without reclaim evidence", market => {
    market.signal.entryModel = "PULLBACK_RECLAIM";
    market.signal.triggerModel = "PULLBACK_RECLAIM";
