@@ -1020,15 +1020,14 @@ function coinSpotMtfProviderProbeRequired(state, clock) {
       if (matches.length !== 1) return false;
       const market = matches[0];
       const readOnlyHistory = market?.readOnlyHistory;
-      const computedValidation = validateCoinSpotSubdayEpochMsProbe(readOnlyHistory);
-      const recordedValidation = readOnlyHistory?.partitionValidation;
-      const validationMatches = computedValidation.status === "VALIDATED" &&
-        recordedValidation && typeof recordedValidation === "object" &&
-        !Array.isArray(recordedValidation) &&
-        Object.entries(computedValidation).every(([key, value]) => recordedValidation[key] === value);
+      // Recompute from raw probe rows instead of trusting the persisted
+      // partitionValidation summary. Legacy/mismatched derived summaries are
+      // repaired by the checkpoint below without another provider request.
+      const rawPartitionEvidenceValid =
+        validateCoinSpotSubdayEpochMsProbe(readOnlyHistory).status === "VALIDATED";
       return market.pair === coin + "/AUD" &&
         readOnlyHistory?.date === checkedDate &&
-        validationMatches;
+        rawPartitionEvidenceValid;
     });
 
   // Require the two canonical UTC half-day windows, all three recorded query
