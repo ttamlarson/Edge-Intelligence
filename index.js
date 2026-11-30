@@ -1004,24 +1004,43 @@ async function probeCoinSpotProviders(env, clock) {
 function coinSpotMtfProviderProbeRequired(state, clock) {
   const lastProbeAt = state?.lastProviderProbeAt;
   const previousProbeAt = Date.parse(lastProbeAt || "");
-  const probeMarkets = state?.providerProbe?.markets;
-  // A fresh timestamp is not sufficient by itself: the cached probe must cover
-  // each supported AUD market exactly once. Missing/duplicate coverage must not
-  // suppress the next reconciliation for up to 24 hours.
+  const probe = state?.providerProbe;
+  const checkedAt = probe?.checkedAt;
+  const checkedAtMatches = isCanonicalCoinSpotIso(checkedAt) && checkedAt === lastProbeAt;
+  const checkedDate = checkedAtMatches ? checkedAt.slice(0, 10) : null;
+  const probeMarkets = probe?.markets;
+
+  // A fresh timestamp is not enough: the cached probe must prove that the
+  // read-only credential authenticated and that its own checkedAt clock is
+  // the same canonical instant persisted by the history cursor.
   const exactMarketCoverage = Array.isArray(probeMarkets) &&
     probeMarkets.length === COINSPOT_MTF_COINS.length &&
     COINSPOT_MTF_COINS.every(coin => {
       const matches = probeMarkets.filter(market => market?.coin === coin);
-      return matches.length === 1 &&
-        (matches[0].pair === undefined || matches[0].pair === coin + "/AUD");
+      if (matches.length !== 1) return false;
+      const market = matches[0];
+      const readOnlyHistory = market?.readOnlyHistory;
+      const computedValidation = validateCoinSpotSubdayEpochMsProbe(readOnlyHistory);
+      const recordedValidation = readOnlyHistory?.partitionValidation;
+      const validationMatches = computedValidation.status === "VALIDATED" &&
+        recordedValidation && typeof recordedValidation === "object" &&
+        !Array.isArray(recordedValidation) &&
+        Object.entries(computedValidation).every(([key, value]) => recordedValidation[key] === value);
+      return market.pair === coin + "/AUD" &&
+        readOnlyHistory?.date === checkedDate &&
+        validationMatches;
     });
-  const needsPartitionProbe = !exactMarketCoverage ||
-    COINSPOT_MTF_COINS.some(coin => {
+
+  // Require the two canonical UTC half-day windows, all three recorded query
+  // formats exactly once, and an epoch-ms summary that still matches its raw
+  // variant. A stale or edited summary must not authorise dense sub-day fetches.
+  const exactPartitionCoverage = exactMarketCoverage &&
+    COINSPOT_MTF_COINS.every(coin => {
       const market = probeMarkets.find(item => item?.coin === coin);
       const partitions = market?.readOnlyHistory?.partitionHistory;
-      return !Array.isArray(partitions) ||
-        partitions.length !== 2 ||
-        partitions.some(window => {
+      return Array.isArray(partitions) &&
+        partitions.length === 2 &&
+        partitions.every(window => {
           const variants = window?.variants;
           const expectedFormats = ["epoch", "epoch-string", "epoch-ms"];
           const hasExactFormats = Array.isArray(variants) &&
@@ -1029,16 +1048,23 @@ function coinSpotMtfProviderProbeRequired(state, clock) {
             expectedFormats.every(format =>
               variants.filter(variant => variant?.format === format).length === 1
             );
-          return !hasExactFormats || !coinSpotEpochMsPartitionSummaryMatches(window);
+          return isCanonicalCoinSpotIso(window?.startAt) &&
+            isCanonicalCoinSpotIso(window?.endAt) &&
+            hasExactFormats &&
+            coinSpotEpochMsPartitionSummaryMatches(window);
         });
     });
-  // Future-dated or non-canonical KV clocks are not evidence of a recent
-  // provider check. Re-probe rather than letting clock corruption defer it.
+
+  // Future-dated or non-canonical clocks, unauthenticated status, mismatched
+  // timestamps, missing/duplicate pairs, and any unreconciled partition
+  // evidence all force an early read-only provider refresh.
   return !Number.isFinite(clock) ||
     !isCanonicalCoinSpotIso(lastProbeAt) ||
     previousProbeAt > clock ||
     clock - previousProbeAt >= 24 * 60 * 60 * 1000 ||
-    needsPartitionProbe;
+    probe?.readOnlyStatus !== "AUTHENTICATED" ||
+    !checkedAtMatches ||
+    !exactPartitionCoverage;
 }
 
 async function syncCoinSpotMtfHistoryUnlocked(env,now=new Date(),options={}) {
