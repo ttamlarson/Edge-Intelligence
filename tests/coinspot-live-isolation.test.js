@@ -46,30 +46,119 @@ test("production Worker keeps CoinSpot MTF on the read-only adapter and paper-sy
 });
 
 
+function maskComments(source) {
+  let output = "";
+  for (let index = 0; index < source.length;) {
+    const current = source[index];
+    const next = source[index + 1];
+
+    if (current === "'" || current === '"' || current === "\`") {
+      const quote = current;
+      output += current;
+      index++;
+      while (index < source.length) {
+        const character = source[index++];
+        output += character;
+        if (character === "\\" && index < source.length) {
+          output += source[index++];
+          continue;
+        }
+        if (character === quote) break;
+      }
+      continue;
+    }
+
+    if (current === "/" && next === "/") {
+      while (index < source.length && source[index] !== "\n" && source[index] !== "\r") {
+        output += " ";
+        index++;
+      }
+      continue;
+    }
+
+    if (current === "/" && next === "*") {
+      output += "  ";
+      index += 2;
+      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) {
+        output += source[index] === "\n" || source[index] === "\r" ? source[index] : " ";
+        index++;
+      }
+      if (index < source.length) {
+        output += "  ";
+        index += 2;
+      }
+      continue;
+    }
+
+    output += current;
+    index++;
+  }
+  return output;
+}
+
+function localSpecifiers(source) {
+  const code = maskComments(source);
+  const found = new Set();
+  for (const match of code.matchAll(/\bfrom\s*(["'])(\.[^"']+)\1/g)) found.add(match[2]);
+  for (const match of code.matchAll(/\bimport\s*(["'])(\.[^"']+)\1/g)) found.add(match[2]);
+
+  const nonLiteralDynamicImports = [];
+  for (const match of code.matchAll(/\bimport\s*\(([\s\S]*?)\)/g)) {
+    const argument = match[1];
+    const literal = argument.match(/^\s*(["'])([^"']+)\1/);
+    if (!literal) {
+      nonLiteralDynamicImports.push(argument.trim().slice(0, 120));
+      continue;
+    }
+    const remainder = argument.slice(literal[0].length).trim();
+    if (remainder && !remainder.startsWith(",")) {
+      nonLiteralDynamicImports.push(argument.trim().slice(0, 120));
+      continue;
+    }
+    if (literal[2].startsWith(".")) found.add(literal[2]);
+  }
+  return { specifiers: [...found], nonLiteralDynamicImports };
+}
+
+test("Worker import graph parser follows comment-separated specifiers and rejects computed dynamic imports", () => {
+  const fixture = [
+    '// import "./comment-only.js";',
+    '/* export { value } from "./block-comment-only.js"; */',
+    'import /* side-effect comment */ "./side-effect.js";',
+    'export { value } from /* re-export comment */ "./re-export.js";',
+    'const lazy = import /* dynamic comment */ ("./lazy.js");'
+  ].join("\n");
+  const parsed = localSpecifiers(fixture);
+  assert.deepEqual(parsed.specifiers.sort(), ["./lazy.js", "./re-export.js", "./side-effect.js"]);
+  assert.deepEqual(parsed.nonLiteralDynamicImports, []);
+
+  const computed = localSpecifiers('const modulePath = "./coinspot-live.js"; await import(modulePath);');
+  assert.deepEqual(computed.specifiers, []);
+  assert.deepEqual(computed.nonLiteralDynamicImports, ["modulePath"]);
+});
+
 test("production Worker static import and re-export graph excludes isolated live execution code", async () => {
   const { posix } = await import("node:path");
   const pending = ["index.js"];
   const visited = new Map();
 
-  function localSpecifiers(source) {
-    const found = new Set();
-    for (const match of source.matchAll(/\bfrom\s*["'](\.[^"']+)["']/g)) found.add(match[1]);
-    for (const match of source.matchAll(/^\s*import\s*["'](\.[^"']+)["']/gm)) found.add(match[1]);
-    for (const match of source.matchAll(/\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/g)) found.add(match[1]);
-    return [...found];
-  }
-
   while (pending.length) {
     const modulePath = pending.shift();
     if (visited.has(modulePath)) continue;
 
-    const content = await readFile(new URL(`../${modulePath}`, import.meta.url), "utf8");
+    const content = await readFile(new URL("../" + modulePath, import.meta.url), "utf8");
     visited.set(modulePath, content);
 
-    for (const specifier of localSpecifiers(content)) {
+    const parsed = localSpecifiers(content);
+    assert.deepEqual(
+      parsed.nonLiteralDynamicImports,
+      [],
+      "Worker module contains a non-literal dynamic import that cannot be audited safely: " + modulePath
+    );
+    for (const specifier of parsed.specifiers) {
       const resolved = posix.normalize(posix.join(posix.dirname(modulePath), specifier));
-      assert.ok(!resolved.startsWith("../"), `Worker import escapes repository root: ${modulePath} -> ${specifier}`);
-      assert.ok(resolved.endsWith(".js"), `Worker local module must be an explicit JavaScript file: ${modulePath} -> ${specifier}`);
+      assert.ok(!resolved.startsWith("../"), "Worker import escapes repository root: " + modulePath + " -> " + specifier);
+      assert.ok(resolved.endsWith(".js"), "Worker local module must be an explicit JavaScript file: " + modulePath + " -> " + specifier);
       pending.push(resolved);
     }
   }
@@ -84,7 +173,7 @@ test("production Worker static import and re-export graph excludes isolated live
     assert.doesNotMatch(
       source,
       /COINSPOT_LIVE_API_BASE|signCoinSpotLivePayload|\/my\/(?:buy|sell|withdraw|transfer|send)|\/orders\/market\/(?:buy|sell|cancel)/i,
-      `live CoinSpot execution surface found in Worker module ${modulePath}`
+      "live CoinSpot execution surface found in Worker module " + modulePath
     );
   }
 });
