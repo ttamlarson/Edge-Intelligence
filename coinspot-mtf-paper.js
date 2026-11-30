@@ -416,9 +416,9 @@ function isMtfEntryCandidate(m, now) {
     ? breakoutLevels.filter(level => fourHourClose > level.priorHigh).length
     : Number.NaN;
   const pullbackEvidenceValid = validTimestamp(signal?.signalAt) && validTimestamp(previousFourHourAt) &&
-    signalAt - Date.parse(previousFourHourAt) === FOUR_HOUR_MS &&
     positiveFinite(fourHourOpen) && positiveFinite(previousFourHourClose) && positiveFinite(previousFourHourEma20);
-  const expectedPullbackReclaim = pullbackEvidenceValid &&
+  const pullbackBarsAdjacent = pullbackEvidenceValid && signalAt - Date.parse(previousFourHourAt) === FOUR_HOUR_MS;
+  const expectedPullbackReclaim = pullbackBarsAdjacent &&
     previousFourHourClose <= previousFourHourEma20 &&
     fourHourClose > fourHourEma20 && fourHourClose > fourHourOpen;
   const signalAtClose = signalAt + FOUR_HOUR_MS;
@@ -434,7 +434,7 @@ function isMtfEntryCandidate(m, now) {
     checks?.pullbackReclaim === expectedPullbackReclaim &&
     (entryModel === "DONCHIAN_BREAKOUT"
       ? checks?.breakoutVotes === true
-      : entryModel === "PULLBACK_RECLAIM" &&
+      : entryModel === "PULLBACK_RECLAIM" && pullbackBarsAdjacent &&
         checks?.breakoutVotes === false && checks?.pullbackReclaim === true &&
         positiveFinite(indicators?.fourHourClose) && positiveFinite(indicators?.fourHourEma20) &&
         indicators.fourHourClose > indicators.fourHourEma20);
