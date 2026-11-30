@@ -1717,6 +1717,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   let minimumHistoryRevision = null;
   let historyRevisionMetadataError = null;
   let historyRevisionMetadataGuard = null;
+  let statusSnapshotMissing = false;
   const stored = await env.EDGE_KV.get(accountKey);
   if (stored === null || stored === undefined) {
     const existingStatus = await env.EDGE_KV.get(statusKey);
@@ -1770,9 +1771,10 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
         throw new HttpError(409, "CoinSpot MTF status snapshot is newer than or inconsistent with the persisted ledger; no history or ledger writes were attempted.");
       }
     } else {
-      // The account may have been persisted before a prior scan failed to
-      // write its status snapshot. Without that last-confirmed revision there
-      // is no safe history lower bound, so do not silently treat it as a first run.
+      // A missing KV read may be a replica-propagation gap. Do not replace the
+      // missing key with a synthetic blocked snapshot that could overwrite a
+      // valid last-confirmed revision at another location.
+      statusSnapshotMissing = true;
       historyRevisionMetadataError = "CoinSpot MTF paper status snapshot is missing while the persisted ledger exists; history sync and new paper entries are blocked.";
       historyRevisionMetadataGuard = {
         status: "UNVERIFIABLE",
@@ -1972,7 +1974,9 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
     })),
     paperOnly: true, liveTradingEnabled: false
   };
-  await env.EDGE_KV.put(statusKey, JSON.stringify(snapshot));
+  if (!statusSnapshotMissing) {
+    await env.EDGE_KV.put(statusKey, JSON.stringify(snapshot));
+  }
   return snapshot;
 }
 
