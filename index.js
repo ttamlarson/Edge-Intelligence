@@ -1651,6 +1651,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   const accountKey = "coinspot-mtf-paper-global-v1";
   const statusKey = "coinspot-mtf-paper-status-global-v1";
   let account;
+  let minimumHistoryRevision = null;
   const stored = await env.EDGE_KV.get(accountKey);
   if (stored === null || stored === undefined) {
     const existingStatus = await env.EDGE_KV.get(statusKey);
@@ -1691,7 +1692,6 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   }
   let historySync = null, syncError = null, backfillDaysProcessed = 0;
   let syncedHistoryState = null;
-  let minimumHistoryRevision = null;
   let historyRevisionGuard = { status: "NOT_REQUIRED", expectedLastSyncAt: null, expectedNextDate: null, actualLastSyncAt: null, actualNextDate: null };
   const backfillDaysRequested = Math.max(1, Math.min(4, Number(backfillDays) || 1));
   let historyRequestsThisScan = 0;
