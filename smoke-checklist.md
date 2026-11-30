@@ -207,6 +207,8 @@
 - [ ] Confirm missing or mismatched trade-count metadata remains `UNVERIFIED_GAP`.
 - [ ] Confirm both confirmed-zero-trade and unverified gaps remain unfilled, and the 210-contiguous-four-hour-candle readiness gate still blocks entries.
 - [ ] Corrupt a persisted daily/four-hour candle with boolean, array or numeric-string OHLCV values, or an impossible high/low range while leaving trade counts unchanged; verify the affected UTC date becomes unverified and is withheld from strategy inputs.
+- [ ] Keep daily/four-hour trade counts equal but corrupt daily open/high/low/close, base volume or AUD quote volume; verify both timeframe records for that UTC date are withheld.
+- [ ] Remove a four-hour candle only when the daily trade count and aggregate OHLCV still reconcile; verify the interval remains a confirmed zero-trade gap without creating a synthetic candle.
 - [ ] Confirm the deterministic breakout and shadow strategy validators reject coercible non-number OHLCV values rather than converting them to prices.
 - [ ] Confirm the paper ledger, fee/slippage model, position sizing, stops, daily-loss limit, `paperOnly: true` and `liveTradingEnabled: false` remain unchanged.
 
