@@ -29,8 +29,14 @@ export function parseCoinSpotTimestamp(value) {
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (day < 1 || day > daysInMonth) return null;
   if (zone.toUpperCase() !== "Z") {
+    const sign = zone[0];
     const offset = zone.slice(1).split(":").map(Number);
-    if (offset[0] > 23 || offset[1] > 59) return null;
+    const [offsetHours, offsetMinutes] = offset;
+    // ISO-8601 civil offsets are bounded by ±14:00. RFC 3339's -00:00
+    // means the local offset is unknown, so it is not a usable instant here.
+    if (offsetHours > 14 || offsetMinutes > 59 ||
+        (offsetHours === 14 && offsetMinutes !== 0) ||
+        (sign === "-" && offsetHours === 0 && offsetMinutes === 0)) return null;
   }
   const timestamp = Date.parse(normalized);
   return Number.isSafeInteger(timestamp) ? timestamp : null;
@@ -165,7 +171,8 @@ function validCoinSpotCandleForMerge(candle) {
   const timestamp = Date.parse(candle.timestamp);
   if (!Number.isFinite(dateStart) ||
       new Date(dateStart).toISOString().slice(0, 10) !== datePart ||
-      !Number.isFinite(timestamp)) return false;
+      !Number.isFinite(timestamp) ||
+      new Date(timestamp).toISOString() !== candle.timestamp) return false;
 
   const { open, high, low, close, volume } = candle;
   if (![open, high, low, close, volume].every(value =>
