@@ -302,7 +302,10 @@ test("existing paper positions remain stop-managed while historical candles are 
   history:{historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
    validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
    unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
-   lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourClose:100000},
+   entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
+   lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
+   previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,
+   breakoutPriorHighs:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}]},
   quote:{pair:"BTC/AUD",bid:99900,ask:100000,last:100000,spreadBps:10,retrievedAt:now},
   signal:{
    strategy:"EDGE_MTF_DONCHIAN_ENSEMBLE_V1",status:"BUY_CANDIDATE_PAPER_ONLY",

@@ -2276,6 +2276,18 @@ async function getCoinSpotMtfStrategy(env,now=new Date(),stateOverride=null,opti
       unverifiedIndicatorHistoryGaps.length===0&&confirmedIndicatorHistoryGaps.length<=1;
     const indicatorFourHourCandles=useFullIndicatorHistory?indicatorHistoryBoundary.candles:fourHourSignalWindow;
     const indicatorConfirmedZeroTradeGaps=useFullIndicatorHistory?confirmedIndicatorHistoryGaps:confirmedSignalWindowGaps;
+    const previousIndicatorCandles = indicatorFourHourCandles.slice(0, -1);
+    const breakoutLookbacks = [20, 55, 100];
+    historySummary.entryEvidenceVersion = 1;
+    historySummary.lastCompletedDailyClose = dailyContinuity.candles.at(-1)?.close ?? null;
+    historySummary.lastCompletedFourHourOpen = indicatorFourHourCandles.at(-1)?.open ?? null;
+    historySummary.lastCompletedFourHourClose = indicatorFourHourCandles.at(-1)?.close ?? null;
+    historySummary.previousFourHourAt = previousIndicatorCandles.at(-1)?.timestamp ?? null;
+    historySummary.previousFourHourClose = previousIndicatorCandles.at(-1)?.close ?? null;
+    historySummary.breakoutPriorHighs = breakoutLookbacks.map(lookback => {
+      const prior = previousIndicatorCandles.slice(-lookback);
+      return { lookback, priorHigh: prior.length === lookback ? Math.max(...prior.map(candle => candle.high)) : null };
+    });
     historySummary.indicatorFourHourCandles=indicatorFourHourCandles.length;
     historySummary.indicatorFourHourGapCount=indicatorConfirmedZeroTradeGaps.length;
     historySummary.indicatorFourHourExcludedStartDays=indicatorHistoryBoundary.excludedStartDays;

@@ -6,6 +6,7 @@ export const MTF_PAPER_CONFIG = Object.freeze({
 });
 const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
 const FOUR_HOUR_MS = 4 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_SIGNAL_AGE_AFTER_CLOSE_MS = 8 * 60 * 60 * 1000;
 const MARK_STALE_AFTER_MS = 20 * 60 * 1000;
 const validCoin = coin => coin === "BTC" || coin === "ETH";
@@ -136,8 +137,18 @@ function hasValidatedMtfEntryHistory(market) {
     Number.isSafeInteger(history.validatedDailyCandles) && history.validatedDailyCandles >= 110 &&
     Number.isSafeInteger(history.contiguousDailyCandles) && history.contiguousDailyCandles >= 110 &&
     history.unverifiedDailyDays === 0 &&
+    history.entryEvidenceVersion === 1 &&
+    validTimestamp(history.lastCompletedDailyAt) &&
+    positiveFinite(history.lastCompletedDailyClose) &&
+    positiveFinite(history.lastCompletedFourHourOpen) &&
     positiveFinite(history.lastCompletedFourHourClose) &&
     validTimestamp(history.lastCompletedFourHourAt) &&
+    validTimestamp(history.previousFourHourAt) &&
+    positiveFinite(history.previousFourHourClose) &&
+    Array.isArray(history.breakoutPriorHighs) &&
+    history.breakoutPriorHighs.length === 3 &&
+    history.breakoutPriorHighs.every((level, index) =>
+      level && level.lookback === [20, 55, 100][index] && positiveFinite(level.priorHigh)) &&
     history.lastCompletedFourHourAt === market?.signal?.signalAt;
 }
 export function createMtfPaperAccount(now = new Date().toISOString()) {
@@ -415,7 +426,16 @@ function isMtfEntryCandidate(m, now) {
   const expectedBreakoutVotes = breakoutLevelsValid
     ? breakoutLevels.filter(level => fourHourClose > level.priorHigh).length
     : Number.NaN;
+  const historyBreakoutLevelsValid = breakoutLevelsValid &&
+    Array.isArray(history?.breakoutPriorHighs) &&
+    history.breakoutPriorHighs.length === breakoutLookbacks.length &&
+    history.breakoutPriorHighs.every((level, index) =>
+      level && level.lookback === breakoutLookbacks[index] &&
+      positiveFinite(level.priorHigh) &&
+      withinPriceTolerance(breakoutLevels[index].priorHigh, level.priorHigh));
   const pullbackEvidenceValid = validTimestamp(signal?.signalAt) && validTimestamp(previousFourHourAt) &&
+    previousFourHourAt === history?.previousFourHourAt &&
+    withinPriceTolerance(previousFourHourClose, history?.previousFourHourClose) &&
     positiveFinite(fourHourOpen) && positiveFinite(previousFourHourClose) && positiveFinite(previousFourHourEma20);
   const pullbackBarsAdjacent = pullbackEvidenceValid && signalAt - Date.parse(previousFourHourAt) === FOUR_HOUR_MS;
   const expectedPullbackReclaim = pullbackBarsAdjacent &&
@@ -425,7 +445,8 @@ function isMtfEntryCandidate(m, now) {
   const ageAfterSignalClose = scanAt - signalAtClose;
   const entryModel = signal?.entryModel;
   const triggerEvidenceValid =
-    breakoutLevelsValid && Number.isSafeInteger(breakoutVotes) && breakoutVotes === expectedBreakoutVotes &&
+    breakoutLevelsValid && historyBreakoutLevelsValid &&
+    Number.isSafeInteger(breakoutVotes) && breakoutVotes === expectedBreakoutVotes &&
     pullbackEvidenceValid &&
     typeof checks?.breakoutVotes === "boolean" &&
     typeof checks?.pullbackReclaim === "boolean" &&
@@ -463,10 +484,16 @@ function isMtfEntryCandidate(m, now) {
     Number.isSafeInteger(fourHourActualCandles) &&
     fourHourActualCandles >= 210 &&
     fourHourActualCandles === history?.indicatorFourHourCandles &&
+    validTimestamp(history?.lastCompletedDailyAt) &&
+    Date.parse(history.lastCompletedDailyAt) <= signalAt &&
+    Date.parse(history.lastCompletedDailyAt) + DAY_MS <= signalAt + FOUR_HOUR_MS &&
+    scanAt - (Date.parse(history.lastCompletedDailyAt) + DAY_MS) <= 48 * 60 * 60 * 1000 &&
+    withinPriceTolerance(dailyClose, history?.lastCompletedDailyClose) &&
+    withinPriceTolerance(fourHourOpen, history?.lastCompletedFourHourOpen) &&
+    withinPriceTolerance(fourHourClose, history?.lastCompletedFourHourClose) &&
     withinMetricTolerance(dailyTrendDistancePct, expectedDailyTrendDistancePct) &&
     withinMetricTolerance(fourHourTrendSpreadPct, expectedFourHourTrendSpreadPct) &&
-    withinMetricTolerance(atrPct, expectedAtrPct) &&
-    withinRoundedCentTolerance(fourHourClose, history?.lastCompletedFourHourClose);
+    withinMetricTolerance(atrPct, expectedAtrPct);
   const requiredChecks = ["dailyTrend", "fourHourTrend", "positiveLongTrendSlope", "entryTrigger", "liquidity", "volatility"];
   return validPaperQuote(m, now) &&
     hasValidatedMtfEntryHistory(m) &&

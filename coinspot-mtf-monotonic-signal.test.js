@@ -24,8 +24,15 @@ function btcMarket(now, signalAt, { dailyTrend = true, bid = 1000, ask = 1000.1 
       unverifiedDailyDays: 0,
       unverifiedFourHourDays: 0,
       signalWindowStatus: "READY_CONTIGUOUS",
+      entryEvidenceVersion: 1,
+      lastCompletedDailyAt: iso(Math.floor(Date.parse(signalAt) / (24 * HOUR)) * (24 * HOUR) - 24 * HOUR),
+      lastCompletedDailyClose: 1000,
       lastCompletedFourHourAt: signalAt,
-      lastCompletedFourHourClose: 1000
+      lastCompletedFourHourOpen: 999,
+      lastCompletedFourHourClose: 1000,
+      previousFourHourAt: iso(Date.parse(signalAt) - 4 * HOUR),
+      previousFourHourClose: 1000,
+      breakoutPriorHighs: [{lookback:20,priorHigh:990},{lookback:55,priorHigh:980},{lookback:100,priorHigh:970}]
     },
     quote: {
       pair: "BTC/AUD",

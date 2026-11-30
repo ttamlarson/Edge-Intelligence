@@ -365,3 +365,12 @@
 - [x] BTC/AUD and ETH/AUD current-day retrieval batches completed with zero partial records and zero pending windows; authenticated historical reconciliation remains matched.
 - [x] Paper ledger remains A$100 with zero positions/trades, fees and P&L; paper-only true and live trading disabled.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
+
+
+## 2026-11-30 MTF validated-history entry anchors
+
+- [x] Daily close must match the latest validated completed daily candle, and that daily candle must have closed by the four-hour signal candle close and remain within the existing 48-hour freshness limit.
+- [x] Current four-hour open/close and preceding actual candle timestamp/close must match validated history.
+- [x] The signal's 20/55/100 Donchian prior highs must match values reconstructed from validated indicator candles.
+- [x] Mismatched, missing, stale or future daily/4-hour anchors fail closed before ranking, sizing or paper entry.
+- [x] Confirmed zero-trade gaps remain supported for Donchian breakouts; pullback reclaim still requires an adjacent prior candle.
