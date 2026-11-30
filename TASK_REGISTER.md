@@ -891,4 +891,10 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Restrict provider timestamp offsets to the ISO-8601 ±14:00 maximum; reject unknown `-00:00` offsets and non-zero minutes at ±14 hours.
 - [x] Require merged cached OHLCV candle timestamps to equal their canonical UTC `Date.prototype.toISOString()` representation.
 - [x] Add regression tests for valid +14:00 normalization, invalid +14:01/+15:00/+23:00/-00:00 provider timestamps, offset candle timestamps and non-canonical UTC spellings.
-- [ ] Await branch CI, PR merge, Worker/Pages deployment and actual scheduled-runtime verification.
+- [x] PR #172 merged as `456b25321b4d4b4ca5eb9095d2706f79697a4d13`; main CI #1993 passed 501/501 tests and all syntax, ASX research and Pages build checks.
+- [x] Worker v228 deployed at 100% as `f64a36bf-9de6-4897-b20d-4ae666c624b9` (deployment `e7324c42-9708-4474-bc62-e72412ff3227`); five-minute cron retained. Pages deployment `b2403193-9b2f-4963-849f-bac6857a1504` succeeded for the same commit.
+- [x] Actual post-deploy scan at `2026-11-30T06:10:37.307Z`: outcome ok, wall 4,177 ms, CPU 59 ms, two history requests; paper-sync acquire/release HTTP 200.
+- [x] BTC/AUD and ETH/AUD data validated, 240 actual four-hour candles per signal window; ETH's single missing interval independently reconciled as zero-trade. Current-day batches had zero partial records and zero pending windows.
+- [x] KV account/status/history clocks matched; paper ledger remains A$100 cash/equity, A$0 realised/unrealised P&L, zero open positions and zero closed trades. Paper-only true, live trading false.
+- [x] Current entry blockers remain bearish multi-timeframe structure: both markets fail daily trend, four-hour trend and positive long-term slope; BTC additionally fails entry trigger. No threshold relaxation.
+- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still awaits an authenticated owner session.
