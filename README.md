@@ -226,6 +226,8 @@ Because early legacy batches may have advanced with incomplete history, the firs
 
 Successful scheduled MTF scans also log `scheduledFor` as the canonical UTC ISO timestamp from Cloudflare's `ScheduledEvent.scheduledTime`, separately from `scannedAt`. This preserves the authoritative cron cursor when execution begins several seconds after the scheduled slot.
 
+When the MTF read-only prerequisites are configured, the reserved top-of-hour slot emits `COINSPOT_MTF_SCAN_RESERVED` with its canonical `scheduledFor` timestamp and reason `UTC_MINUTE_ZERO_RESERVED_FOR_OTHER_SCHEDULED_ENGINES`. This makes the intentional :00 MTF omission distinguishable from a missed cron event; the other scheduled workloads still run normally.
+
 Scheduled MTF failures are emitted as one structured JSON `COINSPOT_MTF_SCAN_ERROR` event in Cloudflare Worker logs. The event records a canonical UTC `failedAt`, a bounded diagnostic message, an optional allowlisted error code and HTTP status, and explicit `paperOnly: true` / `liveTradingEnabled: false` markers. Configured CoinSpot read-only keys/secrets, bearer tokens, JWT-like strings, API-key/signature/nonce fields and long hexadecimal signatures are redacted before truncation. The propagated Cron error is also replaced with this sanitized message so platform exception logs do not re-expose the original provider error. An overlapping paper-sync lease remains a separate `COINSPOT_MTF_SCAN_SKIPPED` event rather than a scan error.
 
 
