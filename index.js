@@ -514,10 +514,11 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
   const unverifiable = (message, actualLastSyncAt = null, actualNextDate = null) => {
     const error = new Error(message);
     error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
+    const hasTrustedPreviousRevision = ["VALIDATED", "STALE", "UNVERIFIABLE"].includes(previousGuard?.status);
     error.historyRevisionGuard = {
       status: "UNVERIFIABLE",
-      expectedLastSyncAt: previousGuard?.expectedLastSyncAt ?? null,
-      expectedNextDate: previousGuard?.expectedNextDate ?? null,
+      expectedLastSyncAt: hasTrustedPreviousRevision ? previousGuard.expectedLastSyncAt : null,
+      expectedNextDate: hasTrustedPreviousRevision ? previousGuard.expectedNextDate : null,
       actualLastSyncAt,
       actualNextDate
     };
