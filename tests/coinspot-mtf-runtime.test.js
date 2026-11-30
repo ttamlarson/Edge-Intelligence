@@ -310,8 +310,11 @@ test("existing paper positions remain stop-managed while historical candles are 
    triggerModel:"DONCHIAN_BREAKOUT",marketRegime:"BULLISH",
    indicators:{
     dailyClose:100000,dailyEma100:99000,dailyTrendDistancePct:(100000/99000-1)*100,
-    fourHourClose:100000,fourHourEma20:100000,fourHourEma50:100100,fourHourEma200:100000,fourHourTrendSpreadPct:0.1,
+    fourHourOpen:99900,fourHourClose:100000,fourHourEma20:100000,
+    previousFourHourAt:"2026-11-25T00:00:00.000Z",previousFourHourClose:100000,previousFourHourEma20:99900,
+    fourHourEma50:100100,fourHourEma200:100000,fourHourEma200Prior:100000/1.0005,fourHourTrendSpreadPct:0.1,
     longTrendSlopePct:0.05,atr20:1000,atrPct:1,breakoutVotes:3,
+    breakoutLevels:[{lookback:20,priorHigh:99000},{lookback:55,priorHigh:98000},{lookback:100,priorHigh:97000}],
     fourHourActualCandles:420,spreadBps:10
    },
    risk:{
