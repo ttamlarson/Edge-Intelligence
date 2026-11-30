@@ -27,11 +27,21 @@ function validCandidate() {
     },
     signal: {
       strategy: "EDGE_MTF_DONCHIAN_ENSEMBLE_V1", status: "BUY_CANDIDATE_PAPER_ONLY",
-      signalAt, entryModel: "DONCHIAN_BREAKOUT",
-      indicators: { breakoutVotes: 3, atr20: 1000 }, risk: { initialStopDistance: 2500 },
+      signalAt, entryModel: "DONCHIAN_BREAKOUT", triggerModel: "DONCHIAN_BREAKOUT", marketRegime: "BULLISH",
+      indicators: {
+        dailyClose: 100000, dailyEma100: 99000, dailyTrendDistancePct: (100000 / 99000 - 1) * 100,
+        fourHourClose: 100000, fourHourEma50: 100100, fourHourEma200: 100000, fourHourTrendSpreadPct: 0.1,
+        longTrendSlopePct: 0.05, breakoutVotes: 3, atr20: 1000, atrPct: 1,
+        fourHourActualCandles: 420, spreadBps: 100 / 100050 * 10000
+      },
+      risk: {
+        initialStopDistance: 2500, stopReference: "actual_next_executable_fill_minus_2.5_ATR",
+        trailingStop: "highest_completed_4h_close_since_entry_minus_3_ATR",
+        maximumHoldingDays: 30, maximumNotionalAllocationPct: 25, riskBudgetPct: 0.5
+      },
       checks: { dailyTrend: true, fourHourTrend: true, positiveLongTrendSlope: true, breakoutVotes: true,
         pullbackReclaim: false, entryTrigger: true, liquidity: true, volatility: true },
-      execution: { orderIntent: "NONE", paperOnly: true, liveTradingEnabled: false }
+      execution: { orderIntent: "NONE", paperOnly: true, requiresNextExecutableQuote: true, liveTradingEnabled: false }
     }
   };
 }
