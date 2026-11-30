@@ -712,6 +712,40 @@ test("CoinSpot MTF readiness counts only completed candles and exposes stored pa
 });
 
 
+test("CoinSpot MTF status exposes exact daily/four-hour aggregate mismatch dates", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const day=24*60*60*1000,fourHours=4*60*60*1000;
+ const daily=Array.from({length:122},(_,index)=>({
+  timestamp:new Date(Date.parse("2026-07-28T00:00:00.000Z")+index*day).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1,tradeCount:6
+ }));
+ const fourHour=Array.from({length:420},(_,index)=>({
+  timestamp:new Date(Date.parse("2026-09-17T00:00:00.000Z")+index*fourHours).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1,tradeCount:1
+ }));
+ const trackedCounts=attachTrackedHistory(daily,fourHour);
+ const mismatchDay="2026-10-01";
+ daily.find(candle=>candle.timestamp.startsWith(mismatchDay)).close=99;
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",
+  nextDate:"2026-11-26",liveTradingEnabled:false,
+  markets:{
+   BTC:{dailyCandles:daily,fourHourCandles:fourHour,tradesFetched:1000,tradesFetchedByDate:trackedCounts,lastHistoryDate:"2026-11-26"},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0,tradesFetchedByDate:{}}
+  }
+ }));
+ globalThis.fetch=async()=>new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:100.1,last:100.05}}),{status:200,headers:{"Content-Type":"application/json"}});
+ try {
+  const result=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},"2026-11-26T00:00:00.000Z",null,{includeShadowBacktest:false});
+  const btc=result.markets.find(market=>market.coin==="BTC");
+  assert.equal(btc.history.historyIntegrityStatus,"BACKFILLING_WITH_UNVERIFIED_CACHED_DAYS");
+  assert.equal(btc.history.historyIntegrityReason,"DAILY_FOUR_HOUR_AGGREGATE_MISMATCH");
+  assert.deepEqual(btc.history.crossTimeframeMismatchDays,[mismatchDay]);
+  assert.equal(btc.history.unverifiedDailyDays,1);
+  assert.equal(btc.history.unverifiedFourHourDays,1);
+ } finally { globalThis.fetch=originalFetch; }
+});
+
 test("CoinSpot MTF excludes cached candles that are not reconciled to the completed-order date ledger", async () => {
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const day=24*60*60*1000,fourHours=4*60*60*1000;
