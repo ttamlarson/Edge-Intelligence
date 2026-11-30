@@ -1019,7 +1019,6 @@ test("rejects malformed or contradictory MTF candidate indicator evidence before
   ["reordered Donchian lookbacks", market => { market.signal.indicators.breakoutLevels.reverse(); }],
   ["string Donchian prior high", market => { market.signal.indicators.breakoutLevels[0].priorHigh = String(market.signal.indicators.breakoutLevels[0].priorHigh); }],
   ["breakout vote count contradicts prior highs", market => { market.signal.indicators.breakoutLevels[0].priorHigh = market.signal.indicators.fourHourClose + 1; }],
-  ["non-adjacent previous four-hour candle", market => { market.signal.indicators.previousFourHourAt = new Date(Date.parse(market.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString(); }],
   ["string daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = "1"; }],
   ["negative daily trend distance", market => { market.signal.indicators.dailyTrendDistancePct = -1; }],
   ["daily close/EMA contradicts bullish gate", market => { market.signal.indicators.dailyClose = market.signal.indicators.dailyEma100 * 0.99; }],
@@ -1075,6 +1074,20 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
    market.signal.checks.pullbackReclaim = true;
    market.signal.checks.entryTrigger = true;
   }],
+  ["pullback reclaim previous candle is not adjacent", market => {
+   market.signal.entryModel = "PULLBACK_RECLAIM";
+   market.signal.triggerModel = "PULLBACK_RECLAIM";
+   market.signal.indicators.fourHourEma20 = market.signal.indicators.fourHourClose * 0.999;
+   market.signal.indicators.previousFourHourClose = market.signal.indicators.fourHourClose * 0.998;
+   market.signal.indicators.previousFourHourEma20 = market.signal.indicators.fourHourClose * 0.999;
+   market.signal.indicators.fourHourOpen = market.signal.indicators.fourHourClose * 0.9995;
+   market.signal.indicators.previousFourHourAt = new Date(Date.parse(market.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+   market.signal.indicators.breakoutVotes = 0;
+   market.signal.indicators.breakoutLevels = [20,55,100].map(lookback => ({lookback,priorHigh:market.signal.indicators.fourHourClose+100}));
+   market.signal.checks.breakoutVotes = false;
+   market.signal.checks.pullbackReclaim = true;
+   market.signal.checks.entryTrigger = true;
+  }],
   ["pullback reclaim candle is not bullish", market => {
    market.signal.entryModel = "PULLBACK_RECLAIM";
    market.signal.triggerModel = "PULLBACK_RECLAIM";
@@ -1105,6 +1118,24 @@ test("requires candidate regime, trigger, execution and risk metadata to agree",
   assert.equal(blocked.paperOnly,true,label);
   assert.equal(blocked.liveTradingEnabled,false,label);
  }
+});
+
+test("a confirmed zero-trade gap disables only pullback reclaim, not a valid Donchian breakout", () => {
+ const breakout = candidate();
+ breakout.signal.indicators.previousFourHourAt = new Date(Date.parse(breakout.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+ const opened = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[breakout],now});
+ assert.ok(opened.openPosition);
+ assert.equal(opened.openPosition.entryModel,"DONCHIAN_BREAKOUT");
+ assert.equal(opened.paperOnly,true);
+ assert.equal(opened.liveTradingEnabled,false);
+
+ const pullback = candidate("ETH","2026-11-25T04:00:00.000Z",100000,"PULLBACK_RECLAIM");
+ pullback.signal.indicators.previousFourHourAt = new Date(Date.parse(pullback.signal.signalAt) - 8 * 60 * 60 * 1000).toISOString();
+ const blocked = processMtfPaperAccount(createMtfPaperAccount(now), {markets:[pullback],now});
+ assert.equal(blocked.openPosition,null);
+ assert.equal(blocked.cashAud,100);
+ assert.equal(blocked.paperOnly,true);
+ assert.equal(blocked.liveTradingEnabled,false);
 });
 
 test("accepts consistent Donchian and pullback-reclaim paper candidates", () => {

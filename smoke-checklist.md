@@ -348,3 +348,9 @@
 - [x] Donchian votes are reconstructed from exactly the 20/55/100 prior-high levels; missing, reordered, coercible or inconsistent levels fail closed.
 - [x] Pullback reclaim is reconstructed from the adjacent prior candle timestamp, prior close/EMA20, and current open/close; non-adjacent or contradictory evidence fails closed.
 - [x] Valid Donchian and pullback candidates remain covered by deterministic paper-only fixtures; no live execution path or risk setting is changed.
+
+## 2026-11-30 confirmed-gap trigger isolation
+
+- [x] A non-adjacent prior candle forces pullback-reclaim false and blocks a pullback-only candidate.
+- [x] The same confirmed zero-trade gap does not block a Donchian candidate when all three prior-high levels, vote count, market gates, history and quote evidence independently validate.
+- [x] Existing daily/four-hour trend, positive EMA200 slope, spread, liquidity, volatility, sizing, fees, slippage, stops and daily loss gates remain mandatory.

@@ -852,3 +852,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Work is isolated on `edge-production-remediation-mtf-entry-evidence-20261130-run11`; PR #168 is open against main.
 - PR CI runs #46352171343 and #46352154944 both passed: 500 tests, zero failures; JavaScript syntax, ASX research checks and static Pages build/artifact validation also passed.
 - Cloudflare Pages PR preview check succeeded. Production Worker remains on v224 pending merge; no production deployment was triggered from this branch.
+
+## 2026-11-30 — isolate confirmed-gap handling by trigger model
+
+- Follow-up review found that requiring a four-hour-adjacent prior candle for every candidate could over-block a Donchian breakout after an independently confirmed zero-trade interval, even though adjacency is specific to the pullback-reclaim trigger.
+- The paper boundary now validates the prior candle values for both models, but requires exact four-hour adjacency only for `PULLBACK_RECLAIM`. A non-adjacent prior candle makes the pullback boolean false; a Donchian candidate can still proceed only when its 20/55/100 prior-high votes and every other existing gate independently pass.
+- Added regression coverage proving a valid Donchian candidate remains eligible across a confirmed gap while the same non-adjacent evidence blocks a pullback-only candidate.
+- This is trigger-model separation, not a threshold relaxation. All market, history, quote, cost, allocation, stop, loss-limit and paper-only checks remain unchanged.
+- Baseline production Worker v225 was deployed from main commit `3ad76d72e1652a927b2569fc5e034b80be0d6201`; this follow-up is isolated on `edge-production-remediation-mtf-gap-trigger-20261130-run11` and will not deploy until CI passes and the PR is merged.
