@@ -101,6 +101,11 @@ test("requires explicit ISO-8601 timezone and rejects ambiguous or invalid CoinS
   payload: { status: "ok", buyorders: [{ ...base, solddate: "2026-11-24T14:10:00+14:00" }], sellorders: [] }
  });
  assert.equal(maximumKnownOffset[0].timestamp, utc[0].timestamp);
+ const minimumKnownOffset = normalizeCoinSpotCompletedOrders({
+  coin: "BTC",
+  payload: { status: "ok", buyorders: [{ ...base, solddate: "2026-11-23T10:10:00-14:00" }], sellorders: [] }
+ });
+ assert.equal(minimumKnownOffset[0].timestamp, utc[0].timestamp);
  for (const solddate of [
   "2026-11-24T00:10:00",
   "2026-11-24 00:10:00Z",
