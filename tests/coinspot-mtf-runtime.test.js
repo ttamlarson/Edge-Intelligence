@@ -324,6 +324,8 @@ test("paper runner blocks a stale persisted history revision while retaining fre
   assert.equal(result.historyRevisionGuard.status,"STALE");
   assert.equal(result.historySyncConsistency.status,"BLOCKED_STALE_PERSISTED_HISTORY");
   assert.match(result.lastError,/older than the last confirmed paper status revision/);
+  assert.equal(result.historySyncConsistency.historyLastSyncAt,expectedLastSyncAt,"the last confirmed revision must survive a blocked scan");
+  assert.equal(result.historySyncConsistency.historyNextDate,expectedNextDate,"the last confirmed cursor must survive a blocked scan");
   assert.equal(kv.values.get(historyKey),historyRaw,"stale history must not be overwritten or advanced");
   assert.equal(calls.filter(url=>url.includes("/pubapi/v2/latest/")).length,2,"fresh quotes remain available for protective position management");
   assert.equal(calls.some(url=>url.endsWith("/status")||url.endsWith("/orders/market/completed")),false,"stale history must be rejected before authenticated historical requests");
@@ -335,6 +337,19 @@ test("paper runner blocks a stale persisted history revision while retaining fre
   assert.equal(result.closedTrades.length,0);
   assert.equal(result.paperOnly,true);
   assert.equal(result.liveTradingEnabled,false);
+
+  const repeated=await __test.runCoinSpotMtfPaper({
+   EDGE_KV:kv.binding,
+   COINSPOT_READONLY_KEY:"test-key",
+   COINSPOT_READONLY_SECRET:"test-secret",
+   OPENAI_API_KEY:""
+  },"2026-11-25T08:05:00.000Z",1);
+  assert.equal(repeated.historyRevisionGuard.status,"STALE","a blocked scan must preserve the lower-bound revision for the next run");
+  assert.equal(repeated.historySyncConsistency.status,"BLOCKED_STALE_PERSISTED_HISTORY");
+  assert.equal(repeated.historySyncConsistency.historyLastSyncAt,expectedLastSyncAt);
+  assert.equal(kv.values.get(historyKey),historyRaw,"repeated scans must not advance the stale history key");
+  assert.equal(repeated.paperOnly,true);
+  assert.equal(repeated.liveTradingEnabled,false);
  }finally{globalThis.fetch=originalFetch;}
 });
 

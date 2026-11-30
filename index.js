@@ -511,10 +511,11 @@ function isCanonicalCoinSpotUtcDate(value) {
 function minimumCoinSpotMtfHistoryRevision(snapshot) {
   const consistency = snapshot?.historySyncConsistency;
   if (!consistency || typeof consistency !== "object" || Array.isArray(consistency)) return null;
-  const lastSyncAt = consistency.historyLastSyncAt ?? null;
-  const nextDate = consistency.historyNextDate ?? null;
+  const previousGuard = snapshot?.historyRevisionGuard;
+  const lastSyncAt = consistency.historyLastSyncAt ?? previousGuard?.expectedLastSyncAt ?? null;
+  const nextDate = consistency.historyNextDate ?? previousGuard?.expectedNextDate ?? null;
   if (lastSyncAt === null && nextDate === null) {
-    if (consistency.status === "CONSISTENT_IN_MEMORY_SNAPSHOT") {
+    if (["CONSISTENT_IN_MEMORY_SNAPSHOT", "MISMATCH", "UNVERIFIABLE"].includes(consistency.status)) {
       const error = new Error("CoinSpot MTF status snapshot claims a consistent history revision but does not contain a verifiable cursor; no history or ledger writes were attempted.");
       error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
       throw error;
@@ -530,7 +531,7 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
   }
   const hasStrategyRevision = consistency.strategyLastSyncAt !== null && consistency.strategyLastSyncAt !== undefined ||
     consistency.strategyNextDate !== null && consistency.strategyNextDate !== undefined;
-  if (consistency.status === "MISMATCH" ||
+  if (["MISMATCH", "UNVERIFIABLE"].includes(consistency.status) ||
       (consistency.status === "CONSISTENT_IN_MEMORY_SNAPSHOT" &&
         (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate)) ||
       (hasStrategyRevision &&
@@ -1803,9 +1804,9 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
         : historyRevisionGuard.status === "UNVERIFIABLE" ? "BLOCKED_UNVERIFIABLE_PERSISTED_HISTORY"
           : "BLOCKED_SYNC_ERROR"
       : historyRevisionMatches ? "CONSISTENT_IN_MEMORY_SNAPSHOT" : "MISMATCH",
-    historyLastSyncAt: syncedHistoryState?.lastSyncAt || null,
+    historyLastSyncAt: syncedHistoryState?.lastSyncAt || minimumHistoryRevision?.lastSyncAt || null,
     strategyLastSyncAt: strategy.lastSyncAt || null,
-    historyNextDate: syncedHistoryState?.nextDate || null,
+    historyNextDate: syncedHistoryState?.nextDate || minimumHistoryRevision?.nextDate || null,
     strategyNextDate: strategy.nextDate || null
   };
   const aiReviews = syncError ? [] : await Promise.all((strategy.markets || []).map(async market => ({
