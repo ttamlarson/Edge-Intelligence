@@ -531,6 +531,8 @@ function minimumCoinSpotMtfHistoryRevision(snapshot) {
   const hasStrategyRevision = consistency.strategyLastSyncAt !== null && consistency.strategyLastSyncAt !== undefined ||
     consistency.strategyNextDate !== null && consistency.strategyNextDate !== undefined;
   if (consistency.status === "MISMATCH" ||
+      (consistency.status === "CONSISTENT_IN_MEMORY_SNAPSHOT" &&
+        (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate)) ||
       (hasStrategyRevision &&
         (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate))) {
     const error = new Error("CoinSpot MTF status snapshot contains conflicting history revisions; no history or ledger writes were attempted.");
