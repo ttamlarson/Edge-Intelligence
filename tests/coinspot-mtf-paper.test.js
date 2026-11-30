@@ -904,3 +904,70 @@ test("closed paper trades remain chronological and later entry equity includes e
  outOfOrder.closedTrades.reverse();
  assert.throws(()=>validateMtfPaperAccount(outOfOrder),/ledger failed validation/);
 });
+
+
+test("rejects coercible non-number MTF risk, breakout and completed-candle evidence", () => {
+  const invalidCases = [
+    ["string ATR", market => { market.signal.indicators.atr20 = "1000"; }],
+    ["boolean ATR", market => {
+      market.signal.indicators.atr20 = true;
+      market.signal.risk.initialStopDistance = 2.5;
+    }],
+    ["array ATR", market => { market.signal.indicators.atr20 = [1000]; }],
+    ["string stop distance", market => { market.signal.risk.initialStopDistance = "2500"; }],
+    ["array stop distance", market => { market.signal.risk.initialStopDistance = [2500]; }],
+    ["string breakout votes", market => { market.signal.indicators.breakoutVotes = "3"; }],
+    ["boolean breakout votes", market => { market.signal.indicators.breakoutVotes = true; }],
+    ["array breakout votes", market => { market.signal.indicators.breakoutVotes = [3]; }],
+    ["string completed close", market => { market.history.lastCompletedFourHourClose = "100000"; }],
+    ["array completed close", market => { market.history.lastCompletedFourHourClose = [100000]; }]
+  ];
+
+  for (const [label, mutate] of invalidCases) {
+    const invalid = candidate();
+    mutate(invalid);
+    const blocked = processMtfPaperAccount(createMtfPaperAccount(now), { markets: [invalid], now });
+    assert.equal(blocked.openPosition, null, label);
+    assert.equal(blocked.cashAud, 100, label);
+    assert.deepEqual(blocked.lastProcessed, {}, label);
+    assert.deepEqual(blocked.lastCandidateRanking, [], label);
+    assert.equal(blocked.paperOnly, true, label);
+    assert.equal(blocked.liveTradingEnabled, false, label);
+  }
+});
+
+test("coercible completed-candle closes cannot tighten a live paper stop or trigger a false exit", () => {
+  const opened = processMtfPaperAccount(createMtfPaperAccount(now), { markets: [candidate()], now });
+  assert.ok(opened.openPosition);
+  const originalHighest = opened.openPosition.highestPrice;
+  const originalTrailingStop = opened.openPosition.trailingStop;
+
+  const malformedMark = candidate(
+    "BTC",
+    opened.openPosition.signalAt,
+    100000,
+    "DONCHIAN_BREAKOUT",
+    "2026-11-25T12:15:00.000Z"
+  );
+  malformedMark.history = validatedHistory("2026-11-25T08:00:00.000Z", "130000");
+  malformedMark.quote = {
+    pair: "BTC/AUD",
+    bid: 99900,
+    ask: 100000,
+    last: 99950,
+    spreadBps: (100000 - 99900) / ((100000 + 99900) / 2) * 10000,
+    retrievedAt: "2026-11-25T12:15:00.000Z"
+  };
+
+  const managed = processMtfPaperAccount(opened, {
+    markets: [malformedMark],
+    now: "2026-11-25T12:15:00.000Z"
+  });
+  assert.ok(managed.openPosition);
+  assert.equal(managed.openPosition.highestPrice, originalHighest);
+  assert.equal(managed.openPosition.trailingStop, originalTrailingStop);
+  assert.equal(managed.closedTrades.length, 0);
+  assert.equal(validateMtfPaperAccount(managed), true);
+  assert.equal(managed.paperOnly, true);
+  assert.equal(managed.liveTradingEnabled, false);
+});
