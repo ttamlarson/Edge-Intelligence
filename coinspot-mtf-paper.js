@@ -130,6 +130,7 @@ function hasValidatedMtfEntryHistory(market) {
     Number.isSafeInteger(history.validatedDailyCandles) && history.validatedDailyCandles >= 110 &&
     Number.isSafeInteger(history.contiguousDailyCandles) && history.contiguousDailyCandles >= 110 &&
     history.unverifiedDailyDays === 0 &&
+    positiveFinite(history.lastCompletedFourHourClose) &&
     validTimestamp(history.lastCompletedFourHourAt) &&
     history.lastCompletedFourHourAt === market?.signal?.signalAt;
 }
@@ -370,8 +371,9 @@ function isMtfEntryCandidate(m, now) {
   const signal = m?.signal, quote = m?.quote, checks = signal?.checks;
   const signalAt = Date.parse(signal?.signalAt || "");
   const scanAt = Date.parse(now);
-  const atr = Number(signal?.indicators?.atr20);
-  const stopDistance = Number(signal?.risk?.initialStopDistance);
+  const atr = signal?.indicators?.atr20;
+  const stopDistance = signal?.risk?.initialStopDistance;
+  const breakoutVotes = signal?.indicators?.breakoutVotes;
   const expectedStopDistance = atr * MTF_PAPER_CONFIG.initialStopAtr;
   const ageAfterSignalClose = scanAt - (signalAt + FOUR_HOUR_MS);
   const entryModel = signal?.entryModel ||
@@ -391,6 +393,7 @@ function isMtfEntryCandidate(m, now) {
     quote &&
     Number.isFinite(atr) && atr > 0 &&
     Number.isFinite(stopDistance) && stopDistance > 0 &&
+    Number.isSafeInteger(breakoutVotes) && breakoutVotes >= 0 && breakoutVotes <= 3 &&
     Math.abs(stopDistance - expectedStopDistance) <= Math.max(1e-8, expectedStopDistance * 1e-6) &&
     Number.isFinite(signalAt) && Number.isFinite(scanAt) &&
     ageAfterSignalClose >= 0 && ageAfterSignalClose <= MAX_SIGNAL_AGE_AFTER_CLOSE_MS;
@@ -435,9 +438,7 @@ function rankMtfEntryCandidate(m, account, now) {
   const costDragBps = entryPrice > 0 ? costDragPerUnit / entryPrice * 10000 : 0;
   const signalAt = m.signal.signalAt;
   const signalAgeMinutes = Math.max(0, (Date.parse(now) - (Date.parse(signalAt) + FOUR_HOUR_MS)) / 60000);
-  const breakoutVotesValue = Number(m.signal.indicators?.breakoutVotes);
-  const breakoutVotes = Number.isFinite(breakoutVotesValue)
-    ? Math.max(0, Math.min(3, Math.floor(breakoutVotesValue))) : 0;
+  const breakoutVotes = m.signal.indicators.breakoutVotes;
   const entryModel = m.signal.entryModel ||
     (m.signal.checks?.pullbackReclaim === true ? "PULLBACK_RECLAIM" : "DONCHIAN_BREAKOUT");
   let status = "ELIGIBLE";
@@ -550,7 +551,7 @@ export function processMtfPaperAccount(account, {markets=[], now=new Date().toIS
       // price action even though its close occurs after entry. Intrabar quotes
       // still trigger an existing stop but never tighten it.
       const history = m?.history;
-      const completedFourHourClose = Number(history?.lastCompletedFourHourClose);
+      const completedFourHourClose = history?.lastCompletedFourHourClose;
       const completedFourHourAt = Date.parse(history?.lastCompletedFourHourAt || "");
       const openedAt = Date.parse(p.openedAt || "");
       const completedFourHourCloseAt = completedFourHourAt + FOUR_HOUR_MS;
@@ -617,7 +618,7 @@ export function processMtfPaperAccount(account, {markets=[], now=new Date().toIS
         dailyLossAtEntryAud:ranked.dailyLossAtEntryAud,
         entryPrice:entry, quantity, notionalAud:notional,
         entryFeeAud:fee, entryCost:entryCost,
-        stopPrice, trailingStop:stopPrice, atr:Number(m.signal.indicators.atr20),
+        stopPrice, trailingStop:stopPrice, atr:m.signal.indicators.atr20,
         highestPrice:entry, lastMarkAt:now, markStatus:"CURRENT", status:"OPEN_PAPER_ONLY" };
       // A signal is consumed only after an actual paper entry. A blocked or
       // undersized candidate remains retryable while its signal is still fresh.
