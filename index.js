@@ -502,6 +502,81 @@ const COINSPOT_MTF_KEY = "coinspot-mtf-history-global-v1";
 const COINSPOT_MTF_COINS = ["BTC","ETH"];
 const utcDate = timestamp => new Date(timestamp).toISOString().slice(0,10);
 const shiftUtcDate = (date,days) => new Date(Date.parse(date+"T00:00:00.000Z")+days*86400000).toISOString().slice(0,10);
+function isCanonicalCoinSpotUtcDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value + "T00:00:00.000Z");
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function minimumCoinSpotMtfHistoryRevision(snapshot) {
+  const consistency = snapshot?.historySyncConsistency;
+  if (!consistency || typeof consistency !== "object" || Array.isArray(consistency)) return null;
+  const previousGuard = snapshot?.historyRevisionGuard;
+  const lastSyncAt = consistency.historyLastSyncAt ?? previousGuard?.expectedLastSyncAt ?? null;
+  const nextDate = consistency.historyNextDate ?? previousGuard?.expectedNextDate ?? null;
+  if (lastSyncAt === null && nextDate === null) {
+    if (["CONSISTENT_IN_MEMORY_SNAPSHOT", "MISMATCH", "UNVERIFIABLE"].includes(consistency.status)) {
+      const error = new Error("CoinSpot MTF status snapshot claims a consistent history revision but does not contain a verifiable cursor; no history or ledger writes were attempted.");
+      error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
+      throw error;
+    }
+    return null;
+  }
+  if (!isCanonicalCoinSpotIso(lastSyncAt) || !isCanonicalCoinSpotUtcDate(nextDate) ||
+      !isCanonicalCoinSpotIso(snapshot?.lastScanAt) ||
+      Date.parse(lastSyncAt) > Date.parse(snapshot.lastScanAt)) {
+    const error = new Error("CoinSpot MTF status snapshot contains a malformed or future history revision; no history or ledger writes were attempted.");
+    error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
+    throw error;
+  }
+  const hasStrategyRevision = consistency.strategyLastSyncAt !== null && consistency.strategyLastSyncAt !== undefined ||
+    consistency.strategyNextDate !== null && consistency.strategyNextDate !== undefined;
+  if (["MISMATCH", "UNVERIFIABLE"].includes(consistency.status) ||
+      (consistency.status === "CONSISTENT_IN_MEMORY_SNAPSHOT" &&
+        (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate)) ||
+      (hasStrategyRevision &&
+        (consistency.strategyLastSyncAt !== lastSyncAt || consistency.strategyNextDate !== nextDate))) {
+    const error = new Error("CoinSpot MTF status snapshot contains conflicting history revisions; no history or ledger writes were attempted.");
+    error.code = "COINSPOT_MTF_HISTORY_REVISION_UNVERIFIABLE";
+    throw error;
+  }
+  return { lastSyncAt, nextDate };
+}
+
+function coinSpotMtfHistoryRevisionGuard(state, minimumRevision, scanAt = null) {
+  const expectedLastSyncAt = minimumRevision?.lastSyncAt ?? null;
+  const expectedNextDate = minimumRevision?.nextDate ?? null;
+  const actualLastSyncAt = state?.lastSyncAt ?? null;
+  const actualNextDate = state?.nextDate ?? null;
+  if (!minimumRevision) {
+    return { status: "NOT_REQUIRED", expectedLastSyncAt, expectedNextDate, actualLastSyncAt, actualNextDate };
+  }
+  const scanClock = scanAt === null ? null : Date.parse(scanAt);
+  const actualClock = Date.parse(actualLastSyncAt || "");
+  const validRevision = isCanonicalCoinSpotIso(expectedLastSyncAt) &&
+    isCanonicalCoinSpotUtcDate(expectedNextDate) &&
+    isCanonicalCoinSpotIso(actualLastSyncAt) &&
+    isCanonicalCoinSpotUtcDate(actualNextDate) &&
+    (scanAt === null || (isCanonicalCoinSpotIso(scanAt) && Number.isFinite(scanClock) &&
+      Number.isFinite(actualClock) && actualClock <= scanClock));
+  if (!validRevision) {
+    return { status: "UNVERIFIABLE", expectedLastSyncAt, expectedNextDate, actualLastSyncAt, actualNextDate };
+  }
+  const stale = Date.parse(actualLastSyncAt) < Date.parse(expectedLastSyncAt) ||
+    actualNextDate < expectedNextDate;
+  return { status: stale ? "STALE" : "VALIDATED", expectedLastSyncAt, expectedNextDate, actualLastSyncAt, actualNextDate };
+}
+
+function throwCoinSpotMtfHistoryRevisionError(guard) {
+  const stale = guard?.status === "STALE";
+  const error = new Error(stale
+    ? "CoinSpot MTF persisted history snapshot is older than the last confirmed paper status revision; no historical data was advanced and new paper entries were blocked."
+    : "CoinSpot MTF persisted history snapshot cannot be reconciled with the last confirmed paper status revision; no historical data was advanced and new paper entries were blocked.");
+  error.code = stale ? "COINSPOT_MTF_HISTORY_SNAPSHOT_STALE" : "COINSPOT_MTF_HISTORY_SNAPSHOT_UNVERIFIABLE";
+  error.historyRevisionGuard = guard;
+  throw error;
+}
+
 
 const COINSPOT_HISTORY_REQUEST_BUDGET_PER_MARKET_PER_SYNC = 18;
 const COINSPOT_HISTORY_MIN_PARTITION_MS = 15 * 60 * 1000;
@@ -1079,6 +1154,12 @@ async function syncCoinSpotMtfHistoryUnlocked(env,now=new Date(),options={}) {
       typeof state.nextDate !== "string" || !state.markets || typeof state.markets !== "object") {
     return { status: "HISTORY_CACHE_VALIDATION_FAILED", liveTradingEnabled: false };
   }
+  const historyRevisionGuard = coinSpotMtfHistoryRevisionGuard(
+    state, options.minimumHistoryRevision, new Date(clock).toISOString()
+  );
+  if (["STALE", "UNVERIFIABLE"].includes(historyRevisionGuard.status)) {
+    throwCoinSpotMtfHistoryRevisionError(historyRevisionGuard);
+  }
   // A resumable partial batch can contain raw rows from saturated parent
   // windows while no completed leaf trades have been accepted yet. It must not
   // trigger the legacy full-history rewind intended for old completed batches.
@@ -1268,7 +1349,8 @@ async function syncCoinSpotMtfHistoryUnlocked(env,now=new Date(),options={}) {
     status,processedDate:dateComplete?targetDate:state.lastProcessedDate||null,
     targetDate,nextDate,dateComplete,progress:progressSummary,
     lastSyncAt:state.lastSyncAt || null,
-    markets:outcomes,providerProbe:state.providerProbe||null,providerProbePerformed,liveTradingEnabled:false
+    markets:outcomes,providerProbe:state.providerProbe||null,providerProbePerformed,
+    historyRevisionGuard,liveTradingEnabled:false
   };
   if (options?.includeState === true) result.historyState = state;
   return result;
@@ -1582,6 +1664,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   const accountKey = "coinspot-mtf-paper-global-v1";
   const statusKey = "coinspot-mtf-paper-status-global-v1";
   let account;
+  let minimumHistoryRevision = null;
   const stored = await env.EDGE_KV.get(accountKey);
   if (stored === null || stored === undefined) {
     const existingStatus = await env.EDGE_KV.get(statusKey);
@@ -1605,6 +1688,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
       if (!statusSnapshot || typeof statusSnapshot !== "object" || Array.isArray(statusSnapshot)) {
         throw new HttpError(409, "CoinSpot MTF paper status snapshot is invalid; existing ledger was preserved.");
       }
+      minimumHistoryRevision = minimumCoinSpotMtfHistoryRevision(statusSnapshot);
       const consistency = coinSpotMtfLedgerSyncConsistency(account, statusSnapshot);
       if (consistency.status === "UNVERIFIABLE") {
         throw new HttpError(409, "CoinSpot MTF paper status snapshot timestamps cannot be reconciled with the persisted ledger; no history or ledger writes were attempted.");
@@ -1621,6 +1705,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   }
   let historySync = null, syncError = null, backfillDaysProcessed = 0;
   let syncedHistoryState = null;
+  let historyRevisionGuard = { status: "NOT_REQUIRED", expectedLastSyncAt: null, expectedNextDate: null, actualLastSyncAt: null, actualNextDate: null };
   const backfillDaysRequested = Math.max(1, Math.min(4, Number(backfillDays) || 1));
   let historyRequestsThisScan = 0;
   let historyRequestBudgetThisScan = 36;
@@ -1635,8 +1720,9 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
       if (maxRequestsPerMarket < 1) break;
       try {
         const syncResult = await syncCoinSpotMtfHistoryUnlocked(env, new Date(clock), {
-          includeState: true, paperRunner: true, maxRequestsPerMarket
+          includeState: true, paperRunner: true, maxRequestsPerMarket, minimumHistoryRevision
         });
+        historyRevisionGuard = syncResult.historyRevisionGuard || historyRevisionGuard;
         if (syncResult.providerProbePerformed === true) {
           providerProbeBudgetGuardApplied = true;
           historyRequestBudgetThisScan = 2;
@@ -1662,6 +1748,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
             historyRequestsThisScan >= historyRequestBudgetThisScan ||
             providerProbeBudgetGuardApplied) break;
       } catch (error) {
+        if (error?.historyRevisionGuard) historyRevisionGuard = error.historyRevisionGuard;
         if (error?.providerProbePerformed === true) {
           providerProbeBudgetGuardApplied = true;
           historyRequestBudgetThisScan = 2;
@@ -1712,10 +1799,14 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
     };
   }
   const historySyncConsistency = {
-    status: syncError ? "BLOCKED_SYNC_ERROR" : historyRevisionMatches ? "CONSISTENT_IN_MEMORY_SNAPSHOT" : "MISMATCH",
-    historyLastSyncAt: syncedHistoryState?.lastSyncAt || null,
+    status: syncError
+      ? historyRevisionGuard.status === "STALE" ? "BLOCKED_STALE_PERSISTED_HISTORY"
+        : historyRevisionGuard.status === "UNVERIFIABLE" ? "BLOCKED_UNVERIFIABLE_PERSISTED_HISTORY"
+          : "BLOCKED_SYNC_ERROR"
+      : historyRevisionMatches ? "CONSISTENT_IN_MEMORY_SNAPSHOT" : "MISMATCH",
+    historyLastSyncAt: syncedHistoryState?.lastSyncAt || minimumHistoryRevision?.lastSyncAt || null,
     strategyLastSyncAt: strategy.lastSyncAt || null,
-    historyNextDate: syncedHistoryState?.nextDate || null,
+    historyNextDate: syncedHistoryState?.nextDate || minimumHistoryRevision?.nextDate || null,
     strategyNextDate: strategy.nextDate || null
   };
   const aiReviews = syncError ? [] : await Promise.all((strategy.markets || []).map(async market => ({
@@ -1728,7 +1819,7 @@ async function runCoinSpotMtfPaperUnlocked(env, now = new Date(), backfillDays =
   await env.EDGE_KV.put(accountKey, JSON.stringify(account));
   const snapshot = {
     ...account, performance: calculateMtfPaperPerformance(account, nowIso), status: syncError ? "DATA_OR_SYNC_WARNING" : strategy.status || "PAPER_ENGINE_ACTIVE",
-    strategyStatus: strategy.status || "UNKNOWN", historySync, historySyncConsistency,
+    strategyStatus: strategy.status || "UNKNOWN", historySync, historySyncConsistency, historyRevisionGuard,
     backfillDaysRequested, backfillDaysProcessed, historyRequestsThisScan,
     historyRequestBudgetThisScan, providerProbeBudgetGuardApplied, lastScanAt: nowIso,
     lastError: syncError, markets: (strategy.markets || []).map(m => ({
@@ -2958,5 +3049,5 @@ export default {
   }
 };
 
-export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, coinSpotMtfProviderProbeRequired, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote };
+export const __test = { parseLimit, normalizeManifoldMarket, screenOpportunity, marketSearch, readJson, decodeJwtPart, runAutomatedCryptoPaper, runScheduledCryptoPaper, isCoinSpotMtfScheduleSlot, coinSpotReadOnly, coinSpotReadOnlyNow, syncCoinSpotMtfHistory, persistCoinSpotMtfHistory, getCoinSpotMtfStrategy, runCoinSpotMtfPaper, getCoinSpotMtfPaper, probeCoinSpotHistory, coinSpotMtfProviderProbeRequired, reviewCoinSpotMtfCandidate, isValidCoinSpotMtfAiReview, applyCoinSpotMtfAiGate, validateCoinSpotMtfMarketHistory, requireCoinSpotOperator, parseCoinSpotPublicPrice, parseCoinSpotPublicQuote, minimumCoinSpotMtfHistoryRevision, coinSpotMtfHistoryRevisionGuard };
 export { CoinSpotExecutionCoordinator } from "./coinspot-execution-coordinator.js";
