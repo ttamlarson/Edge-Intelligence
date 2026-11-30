@@ -24,7 +24,7 @@ const withinRoundedCentTolerance = (actual, expected) =>
   Math.abs(actual - expected) <= 0.00500001;
 const withinMetricTolerance = (actual, expected) =>
   Number.isFinite(actual) && Number.isFinite(expected) &&
-  Math.abs(actual - expected) <= Math.max(0.001, Math.abs(expected) * 1e-6);
+  Math.abs(actual - expected) <= Math.max(1e-6, Math.abs(expected) * 1e-8);
 function quoteIsFresh(market, now) {
   const retrievedAt = market?.quote?.retrievedAt;
   const retrievedMs = Date.parse(retrievedAt || "");
@@ -386,6 +386,7 @@ function isMtfEntryCandidate(m, now) {
   const dailyEma100 = indicators?.dailyEma100;
   const dailyTrendDistancePct = indicators?.dailyTrendDistancePct;
   const fourHourClose = indicators?.fourHourClose;
+  const fourHourEma20 = indicators?.fourHourEma20;
   const fourHourEma50 = indicators?.fourHourEma50;
   const fourHourEma200 = indicators?.fourHourEma200;
   const fourHourTrendSpreadPct = indicators?.fourHourTrendSpreadPct;
@@ -411,17 +412,23 @@ function isMtfEntryCandidate(m, now) {
     (entryModel === "DONCHIAN_BREAKOUT"
       ? checks?.breakoutVotes === true
       : entryModel === "PULLBACK_RECLAIM" &&
-        checks?.breakoutVotes === false && checks?.pullbackReclaim === true);
+        checks?.breakoutVotes === false && checks?.pullbackReclaim === true &&
+        positiveFinite(indicators?.fourHourClose) && positiveFinite(indicators?.fourHourEma20) &&
+        indicators.fourHourClose > indicators.fourHourEma20);
   const indicatorEvidenceValid =
     positiveFinite(dailyClose) &&
     positiveFinite(dailyEma100) &&
     positiveFinite(fourHourClose) &&
+    positiveFinite(fourHourEma20) &&
     positiveFinite(fourHourEma50) &&
     positiveFinite(fourHourEma200) &&
     positiveFinite(longTrendSlopePct) &&
     positiveFinite(atrPct) &&
+    dailyClose > dailyEma100 &&
+    fourHourEma50 > fourHourEma200 &&
     Number.isFinite(dailyTrendDistancePct) && dailyTrendDistancePct > 0 &&
     Number.isFinite(fourHourTrendSpreadPct) && fourHourTrendSpreadPct > 0 &&
+    atrPct >= 0.2 && atrPct <= 12 &&
     Number.isFinite(signalSpreadBps) && signalSpreadBps >= 0 &&
     signalSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps &&
     Number.isSafeInteger(fourHourActualCandles) &&
