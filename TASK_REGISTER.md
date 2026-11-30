@@ -884,3 +884,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Actual paper ledger remains A$100 starting capital/cash/equity, A$0 realised/unrealised P&L, A$0 daily loss, A$0 fees, zero open positions and zero closed trades. Performance remains `INSUFFICIENT_SAMPLE`; no profitability claim.
 - Paper-only remains true and `liveTradingEnabled` false. Worker settings expose only CoinSpot read-only key/secret bindings, no live-write credential binding. No real orders, cancellations, withdrawals or transfers submitted; no live-trading safety flags changed.
 - Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding because an authenticated owner browser session was not available.
+
+
+## 2026-11-30 strict CoinSpot UTC timestamp and candle-cache validation
+
+- [x] Restrict provider timestamp offsets to the ISO-8601 ±14:00 maximum; reject unknown `-00:00` offsets and non-zero minutes at ±14 hours.
+- [x] Require merged cached OHLCV candle timestamps to equal their canonical UTC `Date.prototype.toISOString()` representation.
+- [x] Add regression tests for valid +14:00 normalization, invalid +14:01/+15:00/+23:00/-00:00 provider timestamps, offset candle timestamps and non-canonical UTC spellings.
+- [ ] Await branch CI, PR merge, Worker/Pages deployment and actual scheduled-runtime verification.
