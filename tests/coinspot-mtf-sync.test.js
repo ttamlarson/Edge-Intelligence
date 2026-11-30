@@ -1,22 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../index.js";
+import { createValidatedCoinSpotProviderProbe } from "./coinspot-mtf-provider-probe-fixture.js";
 
 test("CoinSpot provider probes refresh future clocks and incomplete BTC/ETH coverage", () => {
   const now = "2026-11-29T15:00:00.000Z";
   const clock = Date.parse(now);
-  const variants = ["epoch", "epoch-string", "epoch-ms"].map(format => ({ format }));
-  const probeMarket = coin => ({
-    coin,
-    readOnlyHistory: { partitionHistory: [{ variants }, { variants }] }
-  });
-  const valid = {
-    lastProviderProbeAt: now,
-    providerProbe: { markets: [probeMarket("BTC"), probeMarket("ETH")] }
-  };
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
+  const valid = { lastProviderProbeAt: now, providerProbe };
+  const probeMarket = coin => providerProbe.markets.find(market => market.coin === coin);
+  const variants = probeMarket("BTC").readOnlyHistory.partitionHistory[0].variants;
 
   assert.equal(__test.coinSpotMtfProviderProbeRequired(valid, clock + 5 * 60 * 1000), false,
-    "complete canonical evidence remains reusable inside the 24-hour interval");
+    "authenticated, reconciled canonical evidence remains reusable inside the 24-hour interval");
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
     ...valid, lastProviderProbeAt: "2026-11-29T15:01:00.000Z"
   }, clock), true, "a future-dated probe clock must be refreshed");
@@ -24,40 +20,33 @@ test("CoinSpot provider probes refresh future clocks and incomplete BTC/ETH cove
     ...valid, lastProviderProbeAt: "2026-11-29T15:00:00+00:00"
   }, clock), true, "a non-canonical probe clock must be refreshed");
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [] }
+    ...valid, providerProbe: { ...providerProbe, markets: [] }
   }, clock), true, "an empty probe cannot claim BTC/ETH coverage");
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [probeMarket("BTC")] }
+    ...valid, providerProbe: { ...providerProbe, markets: [probeMarket("BTC")] }
   }, clock), true, "a missing ETH probe must be refreshed");
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [probeMarket("BTC"), probeMarket("BTC")] }
+    ...valid, providerProbe: { ...providerProbe, markets: [probeMarket("BTC"), probeMarket("BTC")] }
   }, clock), true, "duplicate BTC results cannot substitute for BTC and ETH coverage");
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [
+    ...valid, providerProbe: { ...providerProbe, markets: [
       { ...probeMarket("BTC"), pair: "BTC/USDT" }, probeMarket("ETH")
     ] }
   }, clock), true, "an explicitly mismatched quote pair must be refreshed");
+  const missingPartition = structuredClone(probeMarket("BTC"));
+  missingPartition.readOnlyHistory.partitionHistory = missingPartition.readOnlyHistory.partitionHistory.slice(0, 1);
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [
-      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [{ variants }] } },
-      probeMarket("ETH")
-    ] }
+    ...valid, providerProbe: { ...providerProbe, markets: [missingPartition, probeMarket("ETH")] }
   }, clock), true, "each market must retain both validated sub-day partitions");
+  const missingVariant = structuredClone(probeMarket("BTC"));
+  missingVariant.readOnlyHistory.partitionHistory[0].variants = [variants[0], variants[2]];
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [
-      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
-        { variants: [variants[0], variants[2]] }, { variants }
-      ] } },
-      probeMarket("ETH")
-    ] }
+    ...valid, providerProbe: { ...providerProbe, markets: [missingVariant, probeMarket("ETH")] }
   }, clock), true, "a missing timestamp variant must force a refresh");
+  const duplicateVariant = structuredClone(probeMarket("BTC"));
+  duplicateVariant.readOnlyHistory.partitionHistory[0].variants = [variants[0], variants[0], variants[2]];
   assert.equal(__test.coinSpotMtfProviderProbeRequired({
-    ...valid, providerProbe: { markets: [
-      { ...probeMarket("BTC"), readOnlyHistory: { partitionHistory: [
-        { variants: [variants[0], variants[0], variants[2]] }, { variants }
-      ] } },
-      probeMarket("ETH")
-    ] }
+    ...valid, providerProbe: { ...providerProbe, markets: [duplicateVariant, probeMarket("ETH")] }
   }, clock), true, "duplicate timestamp variants must not satisfy coverage");
   assert.equal(__test.coinSpotMtfProviderProbeRequired(valid, clock - 24 * 60 * 60 * 1000), true,
     "the normal 24-hour refresh interval remains enforced");
@@ -72,15 +61,6 @@ test("CoinSpot resumable history rejects completed or non-contiguous windows bef
     const startMs = Date.parse("2026-11-25T00:00:00.000Z");
     const endMs = startMs + 86400000;
     const midpoint = startMs + 43200000;
-    const variants = [
-      { format: "epoch", validAudTrades: 0, outOfRangeTrades: 0 },
-      { format: "epoch-string", validAudTrades: 0, outOfRangeTrades: 0 },
-      { format: "epoch-ms", validAudTrades: 1, outOfRangeTrades: 0 }
-    ];
-    const probeMarket = coin => ({
-      coin,
-      readOnlyHistory: { partitionHistory: [{ variants }, { variants }] }
-    });
     const makeProgress = invalidBtc => ({
       targetDate: "2026-11-25",
       coins: {
@@ -116,10 +96,7 @@ test("CoinSpot resumable history rejects completed or non-contiguous windows bef
         status: "BACKFILLING",
         nextDate: "2026-11-25",
         lastProviderProbeAt: now,
-        providerProbe: {
-          readOnlyStatus: "AUTHENTICATED",
-          markets: [probeMarket("BTC"), probeMarket("ETH")]
-        },
+        providerProbe: createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 }),
         markets: {
           BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 },
           ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 }
@@ -156,31 +133,16 @@ test("CoinSpot sync persists legacy partition reconciliation without repeating p
   const date = "2026-11-26";
   const dayStart = Date.parse(date + "T00:00:00.000Z");
   const midpoint = dayStart + 12 * 60 * 60 * 1000;
-  const variants = count => [
-    { format: "epoch", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-string", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-ms", rawBuyOrders: count, rawSellOrders: 0, validAudTrades: count, outOfRangeTrades: 0 }
-  ];
-  const probeMarket = coin => ({
-    coin, pair: coin + "/AUD",
-    readOnlyHistory: {
-      date, queryFormat: "date", rawBuyOrders: 2, rawSellOrders: 0,
-      validAudTrades: 2, outOfRangeTrades: 0,
-      partitionHistory: [
-        { startAt: new Date(dayStart).toISOString(), endAt: new Date(midpoint).toISOString(), variants: variants(1) },
-        { startAt: new Date(midpoint).toISOString(), endAt: new Date(dayStart + 86400000).toISOString(), variants: variants(1) }
-      ]
-    }
-  });
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
+  // Exercise the legacy cache path: raw rows are valid, but the derived
+  // partitionValidation summaries have not yet been persisted.
+  for (const market of providerProbe.markets) delete market.readOnlyHistory.partitionValidation;
   const store = new Map();
   store.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY", status: "COLLECTING_LIVE_DAY",
     startedAt: now, nextDate: date, lastProcessedDate: "2026-11-25",
     lastProviderProbeAt: now,
-    providerProbe: {
-      checkedAt: now, readOnlyStatus: "AUTHENTICATED",
-      markets: [probeMarket("BTC"), probeMarket("ETH")]
-    },
+    providerProbe,
     markets: {
       BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 },
       ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 }
@@ -326,12 +288,7 @@ test("CoinSpot live-day refresh replaces per-date trade counts instead of inflat
     }
   };
   const now = "2026-11-25T16:00:00.000Z";
-  const variants = [
-    { format: "epoch", validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-string", validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-ms", validAudTrades: 1, outOfRangeTrades: 0 }
-  ];
-  const probeMarket = coin => ({ coin, readOnlyHistory: { partitionHistory: [{ variants }, { variants }] } });
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
   kv.values.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY", status: "COLLECTING_LIVE_DAY", startedAt: now,
     nextDate: "2026-11-25", lastProcessedDate: "2026-11-24",
@@ -339,7 +296,7 @@ test("CoinSpot live-day refresh replaces per-date trade counts instead of inflat
       BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 10 },
       ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 20 }
     },
-    providerProbe: { checkedAt: now, readOnlyStatus: "AUTHENTICATED", markets: [probeMarket("BTC"), probeMarket("ETH")] },
+    providerProbe,
     lastProviderProbeAt: now, liveTradingEnabled: false
   }));
   const originalFetch = globalThis.fetch;
@@ -387,22 +344,7 @@ test("CoinSpot dense history resumes in bounded chunks and completes without rep
   const probeStartMs = Date.parse(probeDate + "T00:00:00.000Z");
   const probeMidpointMs = probeStartMs + 12 * 60 * 60 * 1000;
   const probeEndMs = probeStartMs + 24 * 60 * 60 * 1000;
-  const variants = [
-    { format: "epoch", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-string", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-ms", rawBuyOrders: 1, rawSellOrders: 0, validAudTrades: 1, outOfRangeTrades: 0 }
-  ];
-  const probeMarket = coin => ({
-    coin,
-    readOnlyHistory: {
-      date: probeDate, queryFormat: "date",
-      rawBuyOrders: 2, rawSellOrders: 0, validAudTrades: 2, outOfRangeTrades: 0,
-      partitionHistory: [
-        { startAt: new Date(probeStartMs).toISOString(), endAt: new Date(probeMidpointMs).toISOString(), variants },
-        { startAt: new Date(probeMidpointMs).toISOString(), endAt: new Date(probeEndMs).toISOString(), variants }
-      ]
-    }
-  });
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
   store.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY",
     status: "BACKFILLING",
@@ -413,11 +355,7 @@ test("CoinSpot dense history resumes in bounded chunks and completes without rep
       BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 },
       ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 }
     },
-    providerProbe: {
-      checkedAt: now,
-      readOnlyStatus: "AUTHENTICATED",
-      markets: [probeMarket("BTC"), probeMarket("ETH")]
-    },
+    providerProbe,
     lastProviderProbeAt: now,
     liveTradingEnabled: false
   }));
@@ -516,22 +454,7 @@ test("CoinSpot paper runner stops after an incomplete history chunk instead of r
   const probeStartMs = Date.parse(probeDate + "T00:00:00.000Z");
   const probeMidpointMs = probeStartMs + 12 * 60 * 60 * 1000;
   const probeEndMs = probeStartMs + 24 * 60 * 60 * 1000;
-  const variants = [
-    { format: "epoch", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-string", rawBuyOrders: 0, rawSellOrders: 0, validAudTrades: 0, outOfRangeTrades: 0 },
-    { format: "epoch-ms", rawBuyOrders: 1, rawSellOrders: 0, validAudTrades: 1, outOfRangeTrades: 0 }
-  ];
-  const probeMarket = coin => ({
-    coin,
-    readOnlyHistory: {
-      date: probeDate, queryFormat: "date",
-      rawBuyOrders: 2, rawSellOrders: 0, validAudTrades: 2, outOfRangeTrades: 0,
-      partitionHistory: [
-        { startAt: new Date(probeStartMs).toISOString(), endAt: new Date(probeMidpointMs).toISOString(), variants },
-        { startAt: new Date(probeMidpointMs).toISOString(), endAt: new Date(probeEndMs).toISOString(), variants }
-      ]
-    }
-  });
+  const providerProbe = createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
   store.set("coinspot-mtf-history-global-v1", JSON.stringify({
     mode: "COINSPOT_AUD_RESEARCH_ONLY",
     status: "BACKFILLING",
@@ -541,7 +464,7 @@ test("CoinSpot paper runner stops after an incomplete history chunk instead of r
       BTC: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 },
       ETH: { dailyCandles: [], fourHourCandles: [], tradesFetched: 0 }
     },
-    providerProbe: { checkedAt: now, readOnlyStatus: "AUTHENTICATED", markets: [probeMarket("BTC"), probeMarket("ETH")] },
+    providerProbe,
     lastProviderProbeAt: now,
     liveTradingEnabled: false
   }));

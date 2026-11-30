@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../index.js";
+import { createValidatedCoinSpotProviderProbe } from "./coinspot-mtf-provider-probe-fixture.js";
 
 function kvStore() {
   const values = new Map();
@@ -14,18 +15,7 @@ function kvStore() {
 }
 
 function validatedProbe(now) {
-  const partitionHistory = Array.from({ length: 2 }, () => ({
-    variants: [{ format: "epoch" }, { format: "epoch-string" }, { format: "epoch-ms" }]
-  }));
-  return {
-    checkedAt: now,
-    readOnlyStatus: "AUTHENTICATED",
-    markets: ["BTC", "ETH"].map(coin => ({
-      coin,
-      pair: coin + "/AUD",
-      readOnlyHistory: { partitionHistory }
-    }))
-  };
+  return createValidatedCoinSpotProviderProbe(now, { BTC: 2, ETH: 2 });
 }
 
 test("mixed valid and malformed CoinSpot AUD rows block the scan without advancing history or paper entries", async () => {
