@@ -142,6 +142,7 @@ function hasValidatedMtfEntryHistory(market) {
     positiveFinite(history.lastCompletedDailyClose) &&
     positiveFinite(history.lastCompletedFourHourOpen) &&
     positiveFinite(history.lastCompletedFourHourClose) &&
+    positiveFinite(history.lastCompletedFourHourVolume) &&
     validTimestamp(history.lastCompletedFourHourAt) &&
     validTimestamp(history.previousFourHourAt) &&
     positiveFinite(history.previousFourHourClose) &&
@@ -397,6 +398,8 @@ function isMtfEntryCandidate(m, now) {
   const dailyEma100 = indicators?.dailyEma100;
   const dailyTrendDistancePct = indicators?.dailyTrendDistancePct;
   const fourHourClose = indicators?.fourHourClose;
+  const fourHourVolume = indicators?.fourHourVolume;
+  const validatedFourHourVolume = history?.lastCompletedFourHourVolume;
   const fourHourEma20 = indicators?.fourHourEma20;
   const fourHourEma50 = indicators?.fourHourEma50;
   const fourHourEma200 = indicators?.fourHourEma200;
@@ -463,6 +466,10 @@ function isMtfEntryCandidate(m, now) {
     positiveFinite(dailyClose) &&
     positiveFinite(dailyEma100) &&
     positiveFinite(fourHourClose) &&
+    positiveFinite(fourHourVolume) &&
+    positiveFinite(validatedFourHourVolume) &&
+    withinMetricTolerance(fourHourVolume, validatedFourHourVolume) &&
+    checks?.liquidity === true &&
     positiveFinite(fourHourEma20) &&
     positiveFinite(fourHourEma50) &&
     positiveFinite(fourHourEma200) &&
