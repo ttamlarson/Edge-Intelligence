@@ -390,7 +390,20 @@
 
 ## 2026-11-30 MTF signal/quote spread consistency
 
-- [ ] A candidate whose signal spread is lower than the validated executable bid/ask spread is rejected before ranking or paper entry.
-- [ ] A candidate whose signal spread is higher than the validated executable bid/ask spread is rejected before ranking or paper entry, even when both values are below 50 bps.
-- [ ] A candidate whose signal spread matches the validated bid/ask quote remains eligible when all existing gates pass.
-- [ ] Existing spread ceiling, fee/slippage, sizing, stop, daily-loss and paper-only controls remain unchanged.
+- [x] A candidate whose signal spread is lower than the validated executable bid/ask spread is rejected before ranking or paper entry.
+- [x] A candidate whose signal spread is higher than the validated executable bid/ask spread is rejected before ranking or paper entry, even when both values are below 50 bps.
+- [x] A candidate whose signal spread matches the validated bid/ask quote remains eligible when all existing gates pass.
+- [x] Existing spread ceiling, fee/slippage, sizing, stop, daily-loss and paper-only controls remain unchanged.
+
+
+## 2026-11-30 production verification — Worker v229
+
+- [x] PR #174 merged as `d92b9db750f69912a29f24ff2fa01eec13978a31`; PR and main CI each passed 502/502 tests with zero failures; JavaScript syntax, ASX research and Pages build checks passed.
+- [x] Worker v229 `894241d5-0066-4470-9b79-c8394bd833a6` deployed at 100% (deployment `a5eec280-3ec2-46f2-b80b-8867ea83c63d`); five-minute cron retained.
+- [x] Pages production deployment `0d26f4c4-d4a8-4c96-a1dc-ee2872f2f028` succeeded for the same main commit.
+- [x] Actual scheduled v229 scan at `2026-11-30T07:10:37.230Z` completed with outcome `ok`, 2,108 ms wall time, 75 ms CPU, 2/36 history requests, and paper-sync acquire/release HTTP 200.
+- [x] BTC/AUD and ETH/AUD batches completed with 364 and 68 accepted trades, zero partial records and zero pending windows. Signal windows contain 240 validated actual four-hour candles each; BTC contiguous, ETH one independently confirmed zero-trade interval.
+- [x] Signal spread equals validated executable quote spread for both markets; mismatched candidate metadata is rejected by the deployed paper-entry guard.
+- [x] Account/status/history KV clocks converged at `2026-11-30T07:10:37.230Z` with `CONSISTENT_IN_MEMORY_SNAPSHOT`; ledger remains A$100 cash/equity and zero positions/trades/P&L/fees.
+- [x] Paper-only true, live trading false, read-only CoinSpot credential bindings only; deployed bundle has no live execution module or withdrawal path.
+- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner browser session.
