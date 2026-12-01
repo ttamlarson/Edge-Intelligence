@@ -120,6 +120,8 @@
 
 - [ ] Verify Read Only API key can access `/orders/market/completed` for BTC/AUD and ETH/AUD.
 - [ ] Verify HMAC signature and nonce ordering on repeated historical requests.
+- [ ] Inject one malformed JSON response into both the authenticated Read Only history adapter and public latest-quote GET: each must retry once, the authenticated retry must use a fresh increasing nonce, and repeated malformed responses must fail closed without advancing the history cursor or paper ledger.
+- [ ] Confirm authentication/permission failures, unexpected redirects, oversized responses and valid-but-malformed quote schemas are not retried into acceptance.
 - [ ] Verify historical fetch splits saturated windows and never saves truncated results.
 - [ ] Confirm candles are derived only from actual CoinSpot AUD completed orders; missing 4h/daily intervals are never persisted as synthetic candles. Older unverified gaps may be excluded by using a newer contiguous tail; the active signal window may contain at most one daily-count-reconciled zero-trade interval, which remains absent from stored OHLCV.
 - [ ] Confirm at least 110 completed daily candles and 210 actual completed four-hour candles are available; the active 240-bar signal window permits at most one exactly reconciled zero-trade interval and no unverified gaps. EMA time-adjusts that interval using the prior close for indicator arithmetic only; no synthetic candle is stored. Verify exact gap timestamps and counts remain visible in diagnostics.

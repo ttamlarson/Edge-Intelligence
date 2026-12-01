@@ -31,6 +31,8 @@ let lastCoinSpotNonce = 0;
 const COINSPOT_READONLY_PATHS = new Set(["/status", "/orders/market/completed", "/my/balances", "/my/orders/market/open"]);
 const COINSPOT_READONLY_TIMEOUT_MS = 15_000;
 const COINSPOT_READONLY_MAX_ATTEMPTS = 2;
+const COINSPOT_PUBLIC_MAX_ATTEMPTS = 2;
+const COINSPOT_RETRY_DELAY_MS = 150;
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -161,6 +163,29 @@ async function providerJson(url, init = {}, maxBytes = 4 * 1024 * 1024) {
   return payload;
 }
 
+// Public CoinSpot quotes are read-only GETs. Retry one transient transport,
+// malformed-JSON, or retryable HTTP response; valid but malformed quote schemas
+// still fail closed in the strategy layer.
+async function coinSpotPublicJson(url, init = {}, maxBytes = 4 * 1024 * 1024) {
+  let lastError = null;
+  for (let attempt = 0; attempt < COINSPOT_PUBLIC_MAX_ATTEMPTS; attempt++) {
+    try {
+      return await providerJson(url, init, maxBytes);
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || "");
+      const retryable = error instanceof TypeError ||
+        error?.name === "TimeoutError" ||
+        error?.name === "AbortError" ||
+        message === "Upstream returned invalid JSON." ||
+        /Upstream request failed with HTTP (?:408|429|5\d\d)\./.test(message);
+      if (!retryable || attempt + 1 >= COINSPOT_PUBLIC_MAX_ATTEMPTS) throw error;
+      await new Promise(resolve => setTimeout(resolve, COINSPOT_RETRY_DELAY_MS * (attempt + 1)));
+    }
+  }
+  throw lastError || new HttpError(502, "CoinSpot public market data is unavailable.");
+}
+
 async function readLimitedText(response, maxBytes, makeTooLarge) {
   if (!response.body) return "";
   const reader = response.body.getReader(); const chunks = []; let size = 0;
@@ -203,11 +228,11 @@ async function coinSpotReadOnlyNow(env, path, extra = {}) {
   if (!key || !secret) throw new HttpError(503, "CoinSpot read-only API credentials are not configured.");
   if (!COINSPOT_READONLY_PATHS.has(path)) throw new HttpError(403, "CoinSpot adapter only permits read-only status, balance, open-order and completed-market-history endpoints.");
 
-  let response = null;
   let transportError = null;
   for (let attempt = 0; attempt < COINSPOT_READONLY_MAX_ATTEMPTS; attempt++) {
-    // A timed-out request may have reached CoinSpot. Every retry therefore
-    // receives a fresh, strictly increasing nonce and matching HMAC signature.
+    // Every attempt gets a fresh strictly increasing nonce and matching HMAC.
+    // A timed-out or malformed response may still have reached CoinSpot, so
+    // never replay the same signed request body.
     const random = new Uint32Array(1);
     crypto.getRandomValues(random);
     const nonce = Math.max(Date.now() * 1000 + (random[0] % 1000), lastCoinSpotNonce + 1);
@@ -217,6 +242,7 @@ async function coinSpotReadOnlyNow(env, path, extra = {}) {
     const signature = await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(body));
     const sign = [...new Uint8Array(signature)].map(b => b.toString(16).padStart(2, "0")).join("");
 
+    let response;
     try {
       response = await fetch("https://www.coinspot.com.au/api/v2/ro" + path, {
         method: "POST",
@@ -225,32 +251,48 @@ async function coinSpotReadOnlyNow(env, path, extra = {}) {
         signal: AbortSignal.timeout(COINSPOT_READONLY_TIMEOUT_MS)
       });
       transportError = null;
-      break;
     } catch (error) {
       transportError = error;
       if (attempt + 1 < COINSPOT_READONLY_MAX_ATTEMPTS) {
-        await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+        await new Promise(resolve => setTimeout(resolve, COINSPOT_RETRY_DELAY_MS * (attempt + 1)));
+        continue;
       }
+      break;
     }
+
+    if (response.url && new URL(response.url).hostname !== "www.coinspot.com.au") throw new HttpError(502, "CoinSpot redirected to an unexpected host.");
+    const length = Number(response.headers.get("Content-Length"));
+    if (Number.isFinite(length) && length > 512 * 1024) throw new HttpError(502, "CoinSpot response exceeded the size limit.");
+    const raw = await readLimitedText(response, 512 * 1024, () => new HttpError(502, "CoinSpot response exceeded the size limit."));
+    let payload;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      if (attempt + 1 < COINSPOT_READONLY_MAX_ATTEMPTS) {
+        await new Promise(resolve => setTimeout(resolve, COINSPOT_RETRY_DELAY_MS * (attempt + 1)));
+        continue;
+      }
+      throw new HttpError(502, "CoinSpot returned an invalid response.");
+    }
+
+    if (!response.ok || payload?.status !== "ok") {
+      const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
+      if (retryableStatus && attempt + 1 < COINSPOT_READONLY_MAX_ATTEMPTS) {
+        await new Promise(resolve => setTimeout(resolve, COINSPOT_RETRY_DELAY_MS * (attempt + 1)));
+        continue;
+      }
+      throw new HttpError(502, coinSpotDiagnostic(response.status, payload?.message));
+    }
+    return payload;
   }
 
-  if (!response) {
-    const errorName = String(transportError?.name || "");
-    if (errorName === "TimeoutError" || errorName === "AbortError") {
-      throw new HttpError(504, `COINSPOT_TIMEOUT: CoinSpot read-only request timed out after ${COINSPOT_READONLY_MAX_ATTEMPTS} attempts.`);
-    }
-    throw new HttpError(502, `COINSPOT_NETWORK_ERROR: CoinSpot read-only endpoint could not be reached after ${COINSPOT_READONLY_MAX_ATTEMPTS} attempts.`);
+  if (!transportError) throw new HttpError(502, "CoinSpot returned an invalid response.");
+  const errorName = String(transportError?.name || "");
+  if (errorName === "TimeoutError" || errorName === "AbortError") {
+    throw new HttpError(504, `COINSPOT_TIMEOUT: CoinSpot read-only request timed out after ${COINSPOT_READONLY_MAX_ATTEMPTS} attempts.`);
   }
-  if (response.url && new URL(response.url).hostname !== "www.coinspot.com.au") throw new HttpError(502, "CoinSpot redirected to an unexpected host.");
-  const length = Number(response.headers.get("Content-Length"));
-  if (Number.isFinite(length) && length > 512 * 1024) throw new HttpError(502, "CoinSpot response exceeded the size limit.");
-  const raw = await readLimitedText(response, 512 * 1024, () => new HttpError(502, "CoinSpot response exceeded the size limit."));
-  let payload;
-  try { payload = JSON.parse(raw); } catch { throw new HttpError(502, "CoinSpot returned an invalid response."); }
-  if (!response.ok || payload?.status !== "ok") throw new HttpError(502, coinSpotDiagnostic(response.status, payload?.message));
-  return payload;
+  throw new HttpError(502, `COINSPOT_NETWORK_ERROR: CoinSpot read-only endpoint could not be reached after ${COINSPOT_READONLY_MAX_ATTEMPTS} attempts.`);
 }
-
 async function prediction(env, path) {
   if (!env.PREDICTION_HUNT_API_KEY) throw new HttpError(503, "Prediction.com API key is not configured.");
   const data = await providerJson(`${PRED_BASE}${path}`, { headers: { "X-API-Key": env.PREDICTION_HUNT_API_KEY, Accept: "application/json" } });
@@ -2472,7 +2514,7 @@ async function getCoinSpotMtfStrategy(env,now=new Date(),stateOverride=null,opti
     // existing paper position must continue to be marked and stop-managed when
     // historical candles are incomplete or temporarily unavailable.
     try {
-      const latest=await providerJson("https://www.coinspot.com.au/pubapi/v2/latest/"+coin.toLowerCase(),{headers:{Accept:"application/json"}},128*1024);
+      const latest=await coinSpotPublicJson("https://www.coinspot.com.au/pubapi/v2/latest/"+coin.toLowerCase(),{headers:{Accept:"application/json"}},128*1024);
       if(latest.status!=="ok"||!latest.prices) throw new Error("CoinSpot quote response is invalid.");
       const parsedQuote=parseCoinSpotPublicQuote(latest.prices);
       if(!parsedQuote) throw new Error("CoinSpot bid/ask quote is invalid.");
