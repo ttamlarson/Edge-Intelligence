@@ -104,7 +104,7 @@ function createOpenMtfBtcPosition(openedAt) {
   history:{
    historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
    validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
-   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
+   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowElapsedIntervals:240,signalWindowMissingIntervals:0,signalWindowConfirmedZeroTradeIntervals:0,signalWindowUnverifiedGaps:0,signalWindowStatus:"READY_CONTIGUOUS",
    entryEvidenceVersion:1,lastCompletedDailyAt:previousDailyDate+"T00:00:00.000Z",
    lastCompletedDailyClose:100000,lastCompletedFourHourAt:signalAt,
    lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
@@ -636,7 +636,7 @@ test("a missing MTF status snapshot does not disable protective stops on an exis
   coin:"BTC",pair:"BTC/AUD",
   history:{historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
    validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
-   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
+   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowElapsedIntervals:240,signalWindowMissingIntervals:0,signalWindowConfirmedZeroTradeIntervals:0,signalWindowUnverifiedGaps:0,signalWindowStatus:"READY_CONTIGUOUS",
    entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
    lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
    lastCompletedFourHourVolume:1,
@@ -808,7 +808,7 @@ test("existing paper positions remain stop-managed while historical candles are 
   coin:"BTC",pair:"BTC/AUD",
   history:{historyIntegrityStatus:"VALIDATED",validatedDailyCandles:120,contiguousDailyCandles:120,
    validatedFourHourCandles:420,signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
-   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS",
+   unverifiedDailyDays:0,unverifiedFourHourDays:0,signalWindowElapsedIntervals:240,signalWindowMissingIntervals:0,signalWindowConfirmedZeroTradeIntervals:0,signalWindowUnverifiedGaps:0,signalWindowStatus:"READY_CONTIGUOUS",
    entryEvidenceVersion:1,lastCompletedDailyAt:"2026-11-24T00:00:00.000Z",lastCompletedDailyClose:100000,
    lastCompletedFourHourAt:"2026-11-25T04:00:00.000Z",lastCompletedFourHourOpen:99900,lastCompletedFourHourClose:100000,
    lastCompletedFourHourVolume:1,
@@ -1192,7 +1192,7 @@ test("a four-hour candle spanning entry cannot advance the trailing stop; the ne
  const historyBase={
   historyIntegrityStatus:"VALIDATED",validatedFourHourCandles:420,
   signalWindowFourHourCandles:240,indicatorFourHourCandles:420,
-  unverifiedFourHourDays:0,signalWindowStatus:"READY_CONTIGUOUS"
+  unverifiedFourHourDays:0,signalWindowElapsedIntervals:240,signalWindowMissingIntervals:0,signalWindowConfirmedZeroTradeIntervals:0,signalWindowUnverifiedGaps:0,signalWindowStatus:"READY_CONTIGUOUS"
  };
  const makeQuote=(bid,ask,retrievedAt)=>({
   pair:"BTC/AUD",bid,ask,last:(bid+ask)/2,
