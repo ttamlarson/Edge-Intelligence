@@ -11,6 +11,10 @@ function validatedHistory(lastCompletedFourHourAt, lastCompletedFourHourClose) {
   contiguousDailyCandles:124,
   validatedFourHourCandles:720,
   signalWindowFourHourCandles:240,
+  signalWindowElapsedIntervals:240,
+  signalWindowMissingIntervals:0,
+  signalWindowConfirmedZeroTradeIntervals:0,
+  signalWindowUnverifiedGaps:0,
   indicatorFourHourCandles:720,
   unverifiedDailyDays:0,
   unverifiedFourHourDays:0,
@@ -82,6 +86,13 @@ test("new entries require validated daily/four-hour provenance and the exact lat
   {...base,history:{...base.history,unverifiedFourHourDays:1}},
   {...base,history:{...base.history,unverifiedDailyDays:1}},
   {...base,history:{...base.history,signalWindowStatus:"BLOCKED_UNVERIFIED_GAP"}},
+  {...base,history:{...base.history,signalWindowStatus:"READY_WITH_CONFIRMED_ZERO_TRADE_GAP"}},
+  {...base,history:{...base.history,signalWindowMissingIntervals:1}},
+  {...base,history:{...base.history,signalWindowMissingIntervals:1,signalWindowConfirmedZeroTradeIntervals:1,signalWindowElapsedIntervals:241,signalWindowUnverifiedGaps:1}},
+  {...base,history:{...base.history,signalWindowMissingIntervals:2,signalWindowConfirmedZeroTradeIntervals:2,signalWindowElapsedIntervals:242,signalWindowStatus:"READY_WITH_CONFIRMED_ZERO_TRADE_GAP"}},
+  {...base,history:{...base.history,signalWindowElapsedIntervals:241}},
+  {...base,history:{...base.history,signalWindowMissingIntervals:1,signalWindowConfirmedZeroTradeIntervals:1,signalWindowElapsedIntervals:241,signalWindowStatus:"READY_CONTIGUOUS"}},
+  {...base,history:{...base.history,signalWindowUnverifiedGaps:1}},
   {...base,history:{...base.history,contiguousDailyCandles:109}},
   {...base,history:{...base.history,signalWindowFourHourCandles:209}},
   {...base,history:{...base.history,lastCompletedFourHourAt:"2026-11-25T00:00:00.000Z"}}
@@ -97,6 +108,38 @@ test("new entries require validated daily/four-hour provenance and the exact lat
   assert.equal(blocked.paperOnly,true);
   assert.equal(blocked.liveTradingEnabled,false);
  }
+});
+
+test("paper entry accepts one reconciled zero-trade interval only when all gap counts and elapsed bars agree", () => {
+ const base=candidate();
+ const validGap={...base,history:{...base.history,
+  signalWindowStatus:"READY_WITH_CONFIRMED_ZERO_TRADE_GAP",
+  signalWindowMissingIntervals:1,
+  signalWindowConfirmedZeroTradeIntervals:1,
+  signalWindowUnverifiedGaps:0,
+  signalWindowElapsedIntervals:241
+ }};
+ const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[validGap],now});
+ assert.ok(opened.openPosition,"one independently reconciled zero-trade interval remains eligible");
+ const invalidGapEvidence=[
+  {...validGap,history:{...validGap.history,signalWindowMissingIntervals:2,signalWindowConfirmedZeroTradeIntervals:2,signalWindowElapsedIntervals:242}},
+  {...validGap,history:{...validGap.history,signalWindowMissingIntervals:1,signalWindowConfirmedZeroTradeIntervals:1,signalWindowUnverifiedGaps:1,signalWindowElapsedIntervals:242}},
+  {...validGap,history:{...validGap.history,signalWindowMissingIntervals:1,signalWindowConfirmedZeroTradeIntervals:0}},
+  {...validGap,history:{...validGap.history,signalWindowStatus:"READY_CONTIGUOUS"}},
+  {...validGap,history:{...validGap.history,signalWindowElapsedIntervals:240}}
+ ];
+ for(const market of invalidGapEvidence){
+  const blocked=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[market],now});
+  assert.equal(blocked.openPosition,null);
+  assert.equal(blocked.cashAud,100);
+  assert.deepEqual(blocked.lastProcessed,{});
+  assert.deepEqual(blocked.lastCandidateRanking,[]);
+ }
+ const missingEvidence={...validGap,history:{...validGap.history}};
+ delete missingEvidence.history.signalWindowUnverifiedGaps;
+ const blocked=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[missingEvidence],now});
+ assert.equal(blocked.openPosition,null);
+ assert.equal(blocked.cashAud,100);
 });
 
 test("unverified history cannot tighten a trailing stop but a fresh executable stop quote still exits",()=>{
