@@ -3019,6 +3019,8 @@ export default {
             processedDate: snapshot.historySync?.processedDate || null,
             nextDate: snapshot.historySync?.nextDate || null
           },
+          historySyncConsistency: snapshot.historySyncConsistency || null,
+          historyRevisionGuard: snapshot.historyRevisionGuard || null,
           historySync: snapshot.historySync ? {
             status: snapshot.historySync.status || null,
             processedDate: snapshot.historySync.processedDate || null,
