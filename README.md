@@ -374,3 +374,8 @@ Both markets remain `NO_TRADE` / `NOT_BULLISH`. BTC spread is 16.53 bps, but dai
 ### Persisted CoinSpot MTF history-revision status guard
 
 The paper runner accepts only recognized persisted history-consistency states. Missing, malformed or unsupported status metadata is treated as unverifiable rather than silently interpreted as “no previous revision.” A previous lower-bound cursor is reused only when the prior guard records a canonical validated, stale or unverifiable revision. An unverifiable status blocks historical advancement and new paper entries for that scan, but the runner still fetches fresh public BTC/AUD and ETH/AUD quotes so an existing paper position can continue deterministic protective management. The last known-good cursor is retained in the blocked status snapshot where available; a first-ever provider failure with no confirmed revision remains retryable. No entry thresholds, fees, slippage, sizing, stops, daily-loss controls or paper/live safety flags are changed.
+
+
+### CoinSpot MTF spread-boundary precision
+
+The 50 bps entry-spread ceiling remains unchanged. A shared comparison helper absorbs only an ULP-scale IEEE-754 representation difference when a mathematically exact 50 bps bid/ask quote is calculated a fraction above 50 in binary floating point. The eligibility comparison uses the full-precision input; it does not round a quote down to pass the gate, and it rejects any material excess. The same comparison is used by deterministic signal generation, paper-entry validation, AI-review provenance and shadow walk-forward research. The Worker deployment path filter also tracks every literal module imported by index.js, including both early-reversal research modules.

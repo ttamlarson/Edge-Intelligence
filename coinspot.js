@@ -20,6 +20,14 @@ export function calculateCoinSpotSpreadBps(bid, ask) {
   const midpoint = (normalizedBid + normalizedAsk) / 2;
   return ((normalizedAsk - normalizedBid) / midpoint) * 10000;
 }
+export function isCoinSpotSpreadWithinLimit(spreadBps, maxSpreadBps = 50) {
+  if (!Number.isFinite(spreadBps) || !Number.isFinite(maxSpreadBps) ||
+      spreadBps < 0 || maxSpreadBps < 0) return false;
+  // Absorb only binary floating-point representation noise at the exact limit.
+  // This is not a market tolerance: any material amount above the limit fails.
+  const floatingPointTolerance = Number.EPSILON * 256 * Math.max(1, Math.abs(maxSpreadBps));
+  return spreadBps <= maxSpreadBps + floatingPointTolerance;
+}
 export function normalizeCoinSpotMarket({coin,latest,trades,retrievedAt=new Date().toISOString()}={}) {
   const symbol=String(coin||"").toUpperCase();
   if(!new Set(["BTC","ETH"]).has(symbol)) throw new TypeError("Unsupported CoinSpot AUD market.");

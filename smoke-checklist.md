@@ -466,3 +466,13 @@
 - [x] BTC/AUD and ETH/AUD each retain 126 daily and 720 four-hour candles; validated four-hour counts 718/720, 240-candle signal windows, zero invalid OHLCV/duplicate/noncanonical/misaligned records, and zero complete-day aggregate mismatches across 119 BTC / 117 ETH days.
 - [x] Both pairs remain `NO_TRADE` due bearish daily/four-hour/long-slope gates and no entry trigger; ETH additionally fails the 50 bps spread/liquidity gate. Ledger remains A$100, zero positions, zero closed trades and zero P&L.
 - [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
+
+
+## CoinSpot MTF 50 bps floating-point boundary
+
+- [x] A mathematically exact 50 bps midpoint spread remains eligible when IEEE-754 arithmetic represents it a fraction above 50.
+- [x] The shared ULP-scale tolerance is applied consistently to deterministic MTF signal generation, executable quote validation, AI-review input/provenance, shadow signals and walk-forward cost validation.
+- [x] A material spread excess (50 bps + 1e-9) remains rejected; no decimal rounding or practical spread allowance is introduced.
+- [x] Fee/slippage, position sizing, stops, daily-loss limits, paper-only state and live-trading safety flags remain unchanged.
+
+- [x] Worker deployment path-filter regression checks every literal static/dynamic module import from index.js; early-reversal-shadow.js and early-reversal-walk-forward.js are included.

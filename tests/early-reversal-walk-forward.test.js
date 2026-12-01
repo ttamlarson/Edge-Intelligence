@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { walkForwardEarlyReversalShadow } from "../early-reversal-walk-forward.js";
+import { calculateCoinSpotSpreadBps } from "../coinspot.js";
 
 function fixtures() {
   const dailyCandles = Array.from({ length: 121 }, (_, i) => {
@@ -57,6 +58,19 @@ test("early-reversal walk-forward uses chronological folds and conservative Coin
     "NOT_PROVEN_PROFITABLE",
     "RESEARCH_CANDIDATE"
   ].includes(result.status));
+});
+
+test("walk-forward accepts an exact 50 bps spread despite floating-point noise", () => {
+  const { dailyCandles, fourHourCandles, now } = fixtures();
+  const exactSpread = calculateCoinSpotSpreadBps(100000 * (19950 / 20050), 100000);
+  assert.ok(exactSpread > 50);
+  const result = walkForwardEarlyReversalShadow({
+    dailyCandles, fourHourCandles, market: "BTC/AUD", now, spreadBps: exactSpread
+  });
+  assert.equal(result.costs.spreadBps, exactSpread);
+  assert.throws(() => walkForwardEarlyReversalShadow({
+    dailyCandles, fourHourCandles, market: "BTC/AUD", now, spreadBps: exactSpread + 1e-9
+  }), /invalid.*cost/i);
 });
 
 test("walk-forward refuses to bridge historical four-hour gaps or fabricate candles", () => {

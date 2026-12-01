@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateEarlyReversalShadow } from "../early-reversal-shadow.js";
+import { calculateCoinSpotSpreadBps } from "../coinspot.js";
 
 function fixtures() {
   const dailyCandles = Array.from({ length: 120 }, (_, i) => {
@@ -42,6 +43,17 @@ test("wide spreads and missing volume block an otherwise improving shadow setup"
   });
   assert.equal(thin.checks.liquidity, false);
   assert.notEqual(thin.status, "SHADOW_CANDIDATE_PAPER_ONLY");
+});
+
+test("shadow liquidity gate accepts the exact 50 bps mathematical boundary only", () => {
+  const { dailyCandles, fourHourCandles, asOf } = fixtures();
+  const ask = 100000, bid = ask * (19950 / 20050);
+  const exactSpread = calculateCoinSpotSpreadBps(bid, ask);
+  assert.ok(exactSpread > 50);
+  const atLimit = evaluateEarlyReversalShadow({ dailyCandles, fourHourCandles, asOf, spreadBps: exactSpread });
+  assert.equal(atLimit.checks.liquidity, true);
+  const aboveLimit = evaluateEarlyReversalShadow({ dailyCandles, fourHourCandles, asOf, spreadBps: exactSpread + 1e-9 });
+  assert.equal(aboveLimit.checks.liquidity, false);
 });
 
 test("shadow engine rejects incomplete, future, misaligned and gapped candle history", () => {

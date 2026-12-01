@@ -3,7 +3,7 @@ import { aecIntegrationStatus, fetchAbsIndicators, fetchAecResults, fetchBomObse
 import { fetchDataCedarBars, normalizeDataCedarSymbols } from "./datacedar.js";
 import { readAsxAutopilot, runAsxAutopilot } from "./asx-autopilot.js";
 import { reviewCryptoWalkForward } from "./crypto-ai-advisor.js";
-import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps } from "./coinspot.js";
+import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps, isCoinSpotSpreadWithinLimit } from "./coinspot.js";
 import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_INTERVALS, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches, sortCoinSpotTradesPreservingMultiplicity } from "./coinspot-history.js";
 import { evaluateEdgeBreakoutSignal, latestContiguousCandleRun } from "./edge-mtf-breakout-strategy.js";
 import { evaluateEarlyReversalShadow } from "./early-reversal-shadow.js";
@@ -1461,7 +1461,7 @@ function isValidCoinSpotMtfAiReview(review) {
     provenance.sourceVerification === "NOT_INDEPENDENTLY_VERIFIED" && validHistory &&
     provenance.pair === review.pair && ["BTC/AUD", "ETH/AUD"].includes(provenance.pair) &&
     isCanonicalCoinSpotIso(provenance.signalAt) && isCanonicalCoinSpotIso(provenance.quoteRetrievedAt) &&
-    Number.isFinite(provenance.spreadBps) && provenance.spreadBps >= 0 && provenance.spreadBps <= 50 &&
+    Number.isFinite(provenance.spreadBps) && provenance.spreadBps >= 0 && isCoinSpotSpreadWithinLimit(provenance.spreadBps, 50) &&
     provenance.fingerprintAlgorithm === "SHA-256" &&
     provenance.fingerprintScope === "COINSPOT_MTF_SIGNAL_HISTORY_AND_QUOTE_SPREAD_FIXED_REVIEW_POLICY" &&
     /^[a-f0-9]{64}$/.test(provenance.fingerprint || "") &&
@@ -1510,7 +1510,7 @@ async function reviewCoinSpotMtfCandidate(env, market, now = new Date().toISOStr
       !Number.isFinite(nowMs) || !Number.isFinite(signalMs) || !Number.isFinite(quoteMs) ||
       quoteMs > nowMs || nowMs - quoteMs > 20 * 60 * 1000 ||
       ageAfterSignalClose < 0 || ageAfterSignalClose > 8 * 60 * 60 * 1000 ||
-      !Number.isFinite(spreadBps) || spreadBps < 0 || spreadBps > 50 ||
+      !isCoinSpotSpreadWithinLimit(spreadBps, 50) ||
       signal.strategy !== "EDGE_MTF_DONCHIAN_ENSEMBLE_V1" ||
       signal.execution?.orderIntent !== "NONE" || signal.execution?.paperOnly !== true ||
       signal.execution?.liveTradingEnabled !== false ||

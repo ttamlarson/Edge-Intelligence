@@ -250,6 +250,23 @@ test("paper entry requires signal spread evidence to match the executable bid/as
  assert.equal(consistent.liveTradingEnabled, false);
 });
 
+test("paper entry accepts the exact 50 bps mathematical boundary but rejects a material excess",()=>{
+ const atLimit=setSpread(candidate(),50);
+ assert.ok(atLimit.quote.spreadBps>MTF_PAPER_CONFIG.maxSpreadBps,"fixture must expose binary floating-point noise");
+ const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[atLimit],now});
+ assert.ok(opened.openPosition,"the exact mathematical ceiling must remain eligible");
+ assert.equal(opened.openPosition.spreadBps,50,"the ledger keeps its existing two-decimal spread display");
+ assert.equal(opened.paperOnly,true);
+ assert.equal(opened.liveTradingEnabled,false);
+ const aboveLimit=setSpread(candidate(),50+1e-9);
+ const rejected=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[aboveLimit],now});
+ assert.equal(rejected.openPosition,null);
+ assert.equal(rejected.cashAud,100);
+ assert.deepEqual(rejected.lastProcessed,{});
+ assert.equal(rejected.paperOnly,true);
+ assert.equal(rejected.liveTradingEnabled,false);
+});
+
 test("risk-aware MTF ranking prefers lower executable spread and persists the entry evidence",()=>{
  const wide=setSpread(candidate("ETH"),40);
  const tight=setSpread(candidate("BTC"),10);

@@ -1,3 +1,4 @@
+import { isCoinSpotSpreadWithinLimit } from "./coinspot.js";
 // CoinSpot multi-timeframe automated paper ledger. AUD only; never submits exchange orders.
 export const MTF_PAPER_CONFIG = Object.freeze({
   startingCapitalAud: 100, maxAllocationPct: 25, riskBudgetPct: 0.5,
@@ -53,7 +54,7 @@ function validPaperQuote(market, now) {
   // the executable bid/ask width. Allow only normal two-decimal quote rounding.
   return Number.isFinite(actualSpreadBps) &&
     Math.abs(quote.spreadBps - actualSpreadBps) <= 0.05 &&
-    actualSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps;
+    isCoinSpotSpreadWithinLimit(actualSpreadBps, MTF_PAPER_CONFIG.maxSpreadBps);
 }
 const quoteCost = price => price * (1 - MTF_PAPER_CONFIG.slippageBps / 10000);
 
@@ -495,7 +496,7 @@ function isMtfEntryCandidate(m, now) {
     withinMetricTolerance(longTrendSlopePct, expectedLongTrendSlopePct) &&
     atrPct >= 0.2 && atrPct <= 12 &&
     Number.isFinite(signalSpreadBps) && signalSpreadBps >= 0 &&
-    signalSpreadBps <= MTF_PAPER_CONFIG.maxSpreadBps &&
+    isCoinSpotSpreadWithinLimit(signalSpreadBps, MTF_PAPER_CONFIG.maxSpreadBps) &&
     withinMetricTolerance(signalSpreadBps, m?.quote?.spreadBps) &&
     Number.isSafeInteger(fourHourActualCandles) &&
     fourHourActualCandles >= 210 &&
