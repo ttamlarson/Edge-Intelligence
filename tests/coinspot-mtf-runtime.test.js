@@ -1691,6 +1691,8 @@ test("CoinSpot MTF scheduled success emits a structured paper-only runtime summa
   assert.deepEqual(summary.markets.map(m=>m.pair),["BTC/AUD","ETH/AUD"]);
   assert.ok(summary.markets.every(m=>m.shadowBacktestStatus==="DEFERRED_ON_SCHEDULED_SCAN"),"five-minute paper scans must defer CPU-heavy walk-forward research");
    assert.ok(summary.markets.every(m=>Number.isFinite(Date.parse(m.quoteRetrievedAt))));
+  assert.ok(summary.markets.every(m=>Number.isSafeInteger(m.signalWindowElapsedIntervals) && m.signalWindowElapsedIntervals >= 0));
+  assert.ok(summary.markets.every(m=>Number.isSafeInteger(m.signalWindowUnverifiedGaps) && m.signalWindowUnverifiedGaps >= 0));
   assert.equal(summary.historySyncConsistency?.status,"CONSISTENT_IN_MEMORY_SNAPSHOT");
   assert.ok(["VALIDATED","NOT_REQUIRED"].includes(summary.historyRevisionGuard?.status));
   assert.deepEqual(summary.ledger,{
@@ -1940,6 +1942,7 @@ test("CoinSpot MTF identifies a verified zero-trade interval without fabricating
   assert.equal(eth.history.signalWindowElapsedIntervals,241);
   assert.equal(eth.history.signalWindowMissingIntervals,1);
   assert.equal(eth.history.signalWindowConfirmedZeroTradeIntervals,1);
+  assert.equal(eth.history.signalWindowUnverifiedGaps,0);
   assert.equal(eth.history.signalWindowStatus,"READY_WITH_CONFIRMED_ZERO_TRADE_GAP");
   assert.ok(eth.signal.failedChecks.includes("dailyTrend"));
   assert.equal(eth.history.fourHourCandles,419);
@@ -1951,6 +1954,7 @@ test("CoinSpot MTF identifies a verified zero-trade interval without fabricating
   kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify(invalidDaily));
   const dailyCountUnknown=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},now);
   assert.equal(dailyCountUnknown.markets.find(m=>m.coin==="ETH").history.fourHourGapDiagnostics[0].status,"UNVERIFIED_GAP");
+  assert.equal(dailyCountUnknown.markets.find(m=>m.coin==="ETH").history.signalWindowUnverifiedGaps,1);
   assert.equal(dailyCountUnknown.markets.find(m=>m.coin==="ETH").signalStatus,"INSUFFICIENT_CONTIGUOUS_HISTORY_AFTER_GAP");
   assert.equal(dailyCountUnknown.markets.find(m=>m.coin==="ETH").signal,null);
 
