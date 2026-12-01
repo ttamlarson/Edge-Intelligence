@@ -2193,10 +2193,10 @@ test("CoinSpot MTF provider probe refreshes at 24 hours and fails closed on inco
     .readOnlyHistory.partitionValidation.partitionTradeCount += 1;
   }
  ];
- for (const corrupt of corruptions) {
+ for (const [index, corrupt] of corruptions.entries()) {
   const invalid = validState();
   corrupt(invalid);
   assert.equal(__test.coinSpotMtfProviderProbeRequired(invalid, Date.parse(checkedAt) + 60_000), true,
-   "invalid provider-probe evidence must force a fresh read-only probe");
+   "invalid provider-probe evidence case " + index + " must force a fresh read-only probe");
  }
 });
