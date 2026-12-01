@@ -178,7 +178,7 @@ async function coinSpotPublicJson(url, init = {}, maxBytes = 4 * 1024 * 1024) {
         error?.name === "TimeoutError" ||
         error?.name === "AbortError" ||
         message === "Upstream returned invalid JSON." ||
-        /Upstream request failed with HTTP (?:408|429|5\\d\\d)\\./.test(message);
+        /Upstream request failed with HTTP (?:408|429|5\d\d)\./.test(message);
       if (!retryable || attempt + 1 >= COINSPOT_PUBLIC_MAX_ATTEMPTS) throw error;
       await new Promise(resolve => setTimeout(resolve, COINSPOT_RETRY_DELAY_MS * (attempt + 1)));
     }
