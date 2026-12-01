@@ -2261,3 +2261,59 @@ test("CoinSpot MTF provider probe refreshes at 24 hours and fails closed on inco
  assert.equal(__test.coinSpotMtfProviderProbeRequired(staleDerivedSummary, Date.parse(checkedAt) + 60_000), false,
   "validated raw partition rows remain reusable while the derived summary is repaired at the next history checkpoint");
 });
+
+test("CoinSpot MTF daily readiness advances only at the exact UTC day close", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const day=24*60*60*1000,fourHours=4*60*60*1000;
+ const start=Date.parse("2026-08-08T00:00:00.000Z");
+ const daily=Array.from({length:110},(_,index)=>({
+  timestamp:new Date(start+index*day).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1
+ }));
+ const fourHour=Array.from({length:660},(_,index)=>({
+  timestamp:new Date(start+index*fourHours).toISOString(),
+  open:100,high:101,low:99,close:100,volume:1
+ }));
+ const trackedCounts=attachTrackedHistory(daily,fourHour);
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",
+  status:"COLLECTING_LIVE_DAY",
+  nextDate:"2026-11-26",
+  liveTradingEnabled:false,
+  markets:{
+   BTC:{dailyCandles:daily,fourHourCandles:fourHour,tradesFetched:660,
+    tradesFetchedByDate:trackedCounts,lastHistoryDate:"2026-11-25"},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0,tradesFetchedByDate:{}}
+  }
+ }));
+ globalThis.fetch=async()=>new Response(JSON.stringify({
+  status:"ok",prices:{bid:100,ask:100.1,last:100.05}
+ }),{status:200,headers:{"Content-Type":"application/json"}});
+ try {
+  const before=await __test.getCoinSpotMtfStrategy(
+   {EDGE_KV:kv.binding},"2026-11-25T23:59:59.999Z",null,{includeShadowBacktest:false}
+  );
+  const atClose=await __test.getCoinSpotMtfStrategy(
+   {EDGE_KV:kv.binding},"2026-11-26T00:00:00.000Z",null,{includeShadowBacktest:false}
+  );
+  const btcBefore=before.markets.find(market=>market.coin==="BTC");
+  const btcAtClose=atClose.markets.find(market=>market.coin==="BTC");
+
+  assert.equal(btcBefore.history.dailyCandles,109,
+   "the current UTC daily candle must remain excluded one millisecond before its close");
+  assert.equal(btcBefore.history.lastCompletedDailyAt,"2026-11-24T00:00:00.000Z");
+  assert.equal(btcBefore.history.fourHourCandles,659);
+  assert.equal(btcBefore.history.lastCompletedFourHourAt,"2026-11-25T16:00:00.000Z");
+
+  assert.equal(btcAtClose.history.dailyCandles,110,
+   "the daily candle becomes eligible at, not before, its exact UTC close");
+  assert.equal(btcAtClose.history.lastCompletedDailyAt,"2026-11-25T00:00:00.000Z");
+  assert.equal(btcAtClose.history.fourHourCandles,660);
+  assert.equal(btcAtClose.history.lastCompletedFourHourAt,"2026-11-25T20:00:00.000Z");
+  assert.equal(btcAtClose.history.signalWindowFourHourCandles,240);
+  assert.equal(btcAtClose.history.signalWindowStatus,"READY_CONTIGUOUS");
+  assert.notEqual(btcAtClose.signalStatus,"WARMUP_REQUIRED");
+ } finally {
+  globalThis.fetch=originalFetch;
+ }
+});
