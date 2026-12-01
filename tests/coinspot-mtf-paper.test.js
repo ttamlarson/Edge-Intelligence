@@ -1299,3 +1299,29 @@ test("genuine legacy MTF positions and closes without versioned evidence remain 
  for(const key of legacyFields) delete legacyClosed.closedTrades[0][key];
  assert.equal(validateMtfPaperAccount(legacyClosed),true);
 });
+
+
+test("paper entry accepts the exact eight-hour post-close signal-age boundary and rejects the next millisecond", () => {
+ const signalAt = "2026-11-25T04:00:00.000Z";
+ const boundaryAt = "2026-11-25T16:00:00.000Z";
+ const boundaryCandidate = candidate("BTC", signalAt, 100000, "DONCHIAN_BREAKOUT", boundaryAt);
+ const accepted = processMtfPaperAccount(createMtfPaperAccount(boundaryAt), {
+  markets: [boundaryCandidate], now: boundaryAt
+ });
+ assert.ok(accepted.openPosition, "a fresh quote at the exact eight-hour post-close boundary remains eligible");
+ assert.equal(accepted.openPosition.signalAt, signalAt);
+ assert.equal(accepted.paperOnly, true);
+ assert.equal(accepted.liveTradingEnabled, false);
+
+ const expiredAt = "2026-11-25T16:00:00.001Z";
+ const expiredCandidate = candidate("BTC", signalAt, 100000, "DONCHIAN_BREAKOUT", expiredAt);
+ const rejected = processMtfPaperAccount(createMtfPaperAccount(expiredAt), {
+  markets: [expiredCandidate], now: expiredAt
+ });
+ assert.equal(rejected.openPosition, null, "one millisecond beyond the maximum signal age must fail closed");
+ assert.equal(rejected.cashAud, 100);
+ assert.deepEqual(rejected.lastProcessed, {}, "an expired signal must not be consumed");
+ assert.deepEqual(rejected.lastCandidateRanking, []);
+ assert.equal(rejected.paperOnly, true);
+ assert.equal(rejected.liveTradingEnabled, false);
+});
