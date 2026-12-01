@@ -137,7 +137,7 @@ test("AI advisor requires a completed response with explicit provider model and 
 test("AI advisor requires canonical UTC timestamps and one bar per Sydney session", async () => {
   let called = false;
   const timezoneNaiveBars = bars.map((bar, index) => index === 10
-    ? { ...bar, timestamp: bar.timestamp.replace(/\\.000Z$/, "") }
+    ? { ...bar, timestamp: bar.timestamp.replace(/\.000Z$/, "") }
     : bar);
   const duplicateSydneySession = bars.map((bar, index) => index === 1
     ? { ...bar, timestamp: new Date(Date.parse(bars[0].timestamp) + 60 * 60 * 1000).toISOString() }
