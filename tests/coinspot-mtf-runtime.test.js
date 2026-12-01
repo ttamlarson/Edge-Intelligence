@@ -765,6 +765,82 @@ test("CoinSpot read-only transport retries once with a fresh signed nonce",async
  }finally{globalThis.fetch=originalFetch;}
 });
 
+test("CoinSpot read-only adapter retries one malformed JSON response with a fresh signed nonce",async()=>{
+ const originalFetch=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,options)=>{
+  const body=JSON.parse(options.body);
+  calls.push({url:String(url),body});
+  if(calls.length===1) return new Response("<html>temporary upstream response</html>",{status:200,headers:{"Content-Type":"text/html"}});
+  return new Response(JSON.stringify({status:"ok"}),{status:200,headers:{"Content-Type":"application/json"}});
+ };
+ try{
+  const result=await __test.coinSpotReadOnly({COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"},"/status");
+  assert.equal(result.status,"ok");
+  assert.equal(calls.length,2);
+  assert.ok(calls[1].body.nonce>calls[0].body.nonce);
+  assert.ok(calls.every(call=>call.url.endsWith("/api/v2/ro/status")));
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("CoinSpot read-only adapter fails closed after its bounded malformed JSON retry",async()=>{
+ const originalFetch=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,options)=>{
+  calls.push({url:String(url),body:JSON.parse(options.body)});
+  return new Response("<html>still invalid</html>",{status:200,headers:{"Content-Type":"text/html"}});
+ };
+ try{
+  await assert.rejects(
+   ()=>__test.coinSpotReadOnly({COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"},"/status"),
+   /CoinSpot returned an invalid response/
+  );
+  assert.equal(calls.length,2);
+  assert.ok(calls[1].body.nonce>calls[0].body.nonce);
+  assert.ok(calls.every(call=>call.url.endsWith("/api/v2/ro/status")));
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("CoinSpot public MTF quotes retry a transient malformed JSON response without relaxing quote validation",async()=>{
+ const originalFetch=globalThis.fetch,calls=[];
+ const now="2026-11-25T08:00:00.000Z";
+ const btcUrl="https://www.coinspot.com.au/pubapi/v2/latest/btc";
+ const ethUrl="https://www.coinspot.com.au/pubapi/v2/latest/eth";
+ globalThis.fetch=async url=>{
+  const target=String(url);calls.push(target);
+  if(target===btcUrl&&calls.filter(value=>value===btcUrl).length===1){
+   return new Response("<html>temporary upstream response</html>",{status:502,headers:{"Content-Type":"text/html"}});
+  }
+  return new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:101,last:100.5}}),{status:200,headers:{"Content-Type":"application/json"}});
+ };
+ try{
+  const state={mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",nextDate:"2026-11-25",
+   markets:{BTC:{dailyCandles:[],fourHourCandles:[]},ETH:{dailyCandles:[],fourHourCandles:[]}},liveTradingEnabled:false};
+  const result=await __test.getCoinSpotMtfStrategy({EDGE_KV:kvStore().binding},now,state,{includeShadowBacktest:false});
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls,[btcUrl,btcUrl,ethUrl]);
+  assert.equal(result.markets.length,2);
+  assert.ok(result.markets.every(market=>market.quote?.pair===market.coin+"/AUD"));
+  assert.ok(result.markets.every(market=>market.quote?.spreadBps>0));
+  assert.ok(result.markets.every(market=>!String(market.signalError||"").includes("Upstream returned invalid JSON.")));
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("CoinSpot public MTF quotes fail closed after bounded malformed JSON retries",async()=>{
+ const originalFetch=globalThis.fetch,calls=[];
+ const now="2026-11-25T08:00:00.000Z";
+ globalThis.fetch=async url=>{
+  calls.push(String(url));
+  return new Response("<html>still invalid</html>",{status:200,headers:{"Content-Type":"text/html"}});
+ };
+ try{
+  const state={mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"COLLECTING_LIVE_DAY",nextDate:"2026-11-25",
+   markets:{BTC:{dailyCandles:[],fourHourCandles:[]},ETH:{dailyCandles:[],fourHourCandles:[]}},liveTradingEnabled:false};
+  const result=await __test.getCoinSpotMtfStrategy({EDGE_KV:kvStore().binding},now,state,{includeShadowBacktest:false});
+  assert.equal(calls.length,4);
+  assert.ok(result.markets.every(market=>market.quote===null));
+  assert.ok(result.markets.every(market=>String(market.signalError||"").includes("Upstream returned invalid JSON.")));
+ }finally{globalThis.fetch=originalFetch;}
+});
+
 test("CoinSpot timeout persists provider diagnostics but does not advance incomplete history",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;
  let calls=0;
