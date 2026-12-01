@@ -255,7 +255,7 @@ test("paper entry accepts the exact 50 bps mathematical boundary but rejects a m
  assert.ok(atLimit.quote.spreadBps>MTF_PAPER_CONFIG.maxSpreadBps,"fixture must expose binary floating-point noise");
  const opened=processMtfPaperAccount(createMtfPaperAccount(now),{markets:[atLimit],now});
  assert.ok(opened.openPosition,"the exact mathematical ceiling must remain eligible");
- assert.equal(opened.openPosition.spreadBps,atLimit.quote.spreadBps);
+ assert.equal(opened.openPosition.spreadBps,50,"the ledger keeps its existing two-decimal spread display");
  assert.equal(opened.paperOnly,true);
  assert.equal(opened.liveTradingEnabled,false);
  const aboveLimit=setSpread(candidate(),50+1e-9);

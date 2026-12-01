@@ -1077,7 +1077,7 @@ Updated after local implementation and automated verification on `edge-productio
 ## 2026-12-01 CoinSpot MTF exact spread-boundary precision
 
 - Found a reproducible IEEE-754 edge case: a bid/ask pair constructed for exactly 50 bps can calculate as approximately 50.0000000000004 bps, causing strict binary comparison to reject the mathematical boundary.
-- Added shared isCoinSpotSpreadWithinLimit with a 256-ULP machine-precision allowance only at the configured boundary. Spread evidence is not rounded for risk decisions; a material excess remains rejected.
+- Added shared isCoinSpotSpreadWithinLimit with a 256-ULP machine-precision allowance only at the configured boundary. The eligibility comparison uses full-precision input rather than rounding a quote down to pass; a material excess remains rejected. Existing two-decimal ledger display fields are unchanged.
 - Applied the same helper to MTF deterministic signal generation, paper-entry quote/signal validation, AI-review input and stored provenance, early-reversal shadow checks, and walk-forward cost validation.
 - Added regression tests for exact-boundary acceptance and material-excess rejection across the market-data helper, MTF ledger, deterministic strategy, AI review, shadow signal and walk-forward research.
 - No spread ceiling, fee/slippage assumption, sizing rule, stop, daily-loss limit, data requirement, CoinSpot permission, paper-only marker or live-trading safety flag was changed. No real order, cancellation, withdrawal or transfer route was added.
