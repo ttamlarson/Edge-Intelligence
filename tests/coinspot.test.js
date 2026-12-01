@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {normalizeCoinSpotMarket,calculateCoinSpotSpreadBps} from "../coinspot.js";
+import test from "node:test";import assert from "node:assert/strict";import {normalizeCoinSpotMarket,calculateCoinSpotSpreadBps,isCoinSpotSpreadWithinLimit} from "../coinspot.js";
 const latest={status:"ok",prices:{bid:99000,ask:99100,last:99050}};
 const trades={status:"ok",orders:[{market:"BTC/AUD",solddate:"2026-11-18T00:00:00.000Z",rate:99000,amount:.001,total:99},{market:"BTC/USDT",solddate:"2026-11-18T00:01:00.000Z",rate:1,amount:1,total:1},{market:"BTC/AUD",solddate:"bad",rate:1,amount:1,total:1}]};
 test("CoinSpot normalizer validates AUD quote and filters non-AUD/malformed trades",()=>{const x=normalizeCoinSpotMarket({coin:"BTC",latest,trades});assert.equal(x.pair,"BTC/AUD");assert.equal(x.bid,99000);assert.equal(x.ask,99100);assert.equal(x.completedTrades.length,1);assert.equal(x.dataClass,"live_public_quote_and_recent_completed_trades_not_ohlc");});
@@ -12,6 +12,16 @@ test("CoinSpot spread uses the midpoint and preserves precision at the 50 bps ex
  assert.ok(normalized.spreadBps>50);
  assert.equal(normalized.spreadPct,Number((normalized.spreadBps/100).toFixed(4)));
 });
+test("exact mathematical 50 bps remains eligible despite IEEE-754 rounding noise",()=>{
+ const ask=100000,bid=ask*(19950/20050);
+ const spread=calculateCoinSpotSpreadBps(bid,ask);
+ assert.ok(spread>50,"fixture must expose the floating-point representation above 50");
+ assert.equal(isCoinSpotSpreadWithinLimit(spread,50),true);
+ assert.equal(isCoinSpotSpreadWithinLimit(50+1e-9,50),false);
+ assert.equal(isCoinSpotSpreadWithinLimit(-Number.EPSILON,50),false);
+ assert.equal(isCoinSpotSpreadWithinLimit(Number.NaN,50),false);
+});
+
 test("CoinSpot spread rejects invalid or crossed quotes",()=>{
  assert.throws(()=>calculateCoinSpotSpreadBps(0,1),/valid/);
  assert.throws(()=>calculateCoinSpotSpreadBps(2,1),/valid/);

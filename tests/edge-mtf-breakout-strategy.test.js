@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateEdgeBreakoutSignal, sizeEdgeBreakoutPosition, getEdgeBreakoutExit, latestContiguousCandleRun } from "../edge-mtf-breakout-strategy.js";
+import { calculateCoinSpotSpreadBps } from "../coinspot.js";
 
 function fixtures() {
   const dailyCandles = Array.from({ length: 120 }, (_, index) => {
@@ -145,6 +146,20 @@ test("spread, liquidity and bearish regime filters fail closed", () => {
   assert.equal(noTrend.entryModel, null, "a blocked trigger must not be labelled as an entry");
   assert.equal(noTrend.triggerModel, "DONCHIAN_BREAKOUT", "retain the trigger for diagnostics");
   assert.ok(noTrend.failedChecks.includes("dailyTrend"));
+});
+
+test("MTF signal generation accepts an exact 50 bps quote despite floating-point noise", () => {
+  const { dailyCandles, fourHourCandles } = fixtures();
+  const asOf = Date.parse(fourHourCandles.at(-1).timestamp) + 4 * 3600000;
+  const ask = 100000, bid = ask * (19950 / 20050);
+  const exactSpread = calculateCoinSpotSpreadBps(bid, ask);
+  assert.ok(exactSpread > 50);
+  const atLimit = evaluateEdgeBreakoutSignal({ dailyCandles, fourHourCandles, asOf, spreadBps: exactSpread });
+  assert.equal(atLimit.checks.liquidity, true);
+  assert.equal(atLimit.status, "BUY_CANDIDATE_PAPER_ONLY");
+  const aboveLimit = evaluateEdgeBreakoutSignal({ dailyCandles, fourHourCandles, asOf, spreadBps: exactSpread + 1e-9 });
+  assert.equal(aboveLimit.checks.liquidity, false);
+  assert.equal(aboveLimit.status, "NO_TRADE");
 });
 
 test("position sizing obeys both risk and allocation caps", () => {

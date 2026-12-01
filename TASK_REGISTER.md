@@ -1072,3 +1072,13 @@ Updated after local implementation and automated verification on `edge-productio
 - [x] Subsequent 21:05:37.321 UTC Worker v240 scan also completed successfully: `COLLECTING_LIVE_DAY`, 14/36 history requests, no error, and successful paper-sync acquire/release (HTTP 200). Account/status/history clocks converged at 21:05:37.321 UTC; the revision guard validated the 20:55:37.212 UTC prior revision. BTC/ETH current-day batches accepted 1,680/162 trades, zero partial records and zero pending windows. BTC remained `NO_TRADE` at 27.52 bps; ETH remained `NO_TRADE` at 71.16 bps, with the same bearish trend/entry failures and ETH additionally above the 50 bps spread ceiling.
 - [x] Added a regression that traverses the complete static import/re-export/literal-dynamic-import graph rooted at `index.js`, includes the Durable Object export, and rejects transitive imports of isolated live-order modules or live CoinSpot endpoint/signing surfaces. CI validation for this new test is performed on the accompanying pull request.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test remains outstanding; it requires an owner browser session.
+
+
+## 2026-12-01 CoinSpot MTF exact spread-boundary precision
+
+- Found a reproducible IEEE-754 edge case: a bid/ask pair constructed for exactly 50 bps can calculate as approximately 50.0000000000004 bps, causing strict binary comparison to reject the mathematical boundary.
+- Added shared isCoinSpotSpreadWithinLimit with a 256-ULP machine-precision allowance only at the configured boundary. Spread evidence is not rounded for risk decisions; a material excess remains rejected.
+- Applied the same helper to MTF deterministic signal generation, paper-entry quote/signal validation, AI-review input and stored provenance, early-reversal shadow checks, and walk-forward cost validation.
+- Added regression tests for exact-boundary acceptance and material-excess rejection across the market-data helper, MTF ledger, deterministic strategy, AI review, shadow signal and walk-forward research.
+- No spread ceiling, fee/slippage assumption, sizing rule, stop, daily-loss limit, data requirement, CoinSpot permission, paper-only marker or live-trading safety flag was changed. No real order, cancellation, withdrawal or transfer route was added.
+- CI, Pages deployment and post-merge Worker deployment/runtime verification are required before marking production rollout complete.

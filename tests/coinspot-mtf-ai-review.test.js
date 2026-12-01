@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { __test } from "../index.js";
+import { calculateCoinSpotSpreadBps } from "../coinspot.js";
 
 const hour=60*60*1000;
 const baseNowMs=Date.now();
@@ -112,6 +113,31 @@ test("CoinSpot MTF AI review is strict, versioned, provenance-bound and cached p
   assert.equal(__test.isValidCoinSpotMtfAiReview({
    ...first,inputProvenance:{...first.inputProvenance,modelFingerprint:"0".repeat(64)}
   }),false);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("AI review accepts the exact 50 bps quote boundary and rejects a material excess",async()=>{
+ const originalFetch=globalThis.fetch;
+ let calls=0;
+ globalThis.fetch=async(url,options)=>{calls++;return successfulFetch()(url,options);};
+ try{
+  const market=marketAt();
+  const ask=100000,bid=ask*(19950/20050);
+  const spreadBps=calculateCoinSpotSpreadBps(bid,ask);
+  market.quote={...market.quote,bid,ask,last:(bid+ask)/2,spreadBps};
+  const review=await __test.reviewCoinSpotMtfCandidate(
+   {OPENAI_API_KEY:"test-only",OPENAI_MODEL:"test-model-v1",EDGE_KV:kvStore()},market,baseNow
+  );
+  assert.equal(review.status,"AI_REVIEW_COMPLETE");
+  assert.equal(review.inputProvenance.spreadBps,50);
+  assert.equal(__test.isValidCoinSpotMtfAiReview(review),true);
+  const wide=marketAt();
+  wide.quote.spreadBps=spreadBps+1e-9;
+  const rejected=await __test.reviewCoinSpotMtfCandidate(
+   {OPENAI_API_KEY:"test-only",OPENAI_MODEL:"test-model-v1",EDGE_KV:kvStore()},wide,baseNow
+  );
+  assert.equal(rejected.status,"AI_REVIEW_INVALID_INPUT");
+  assert.equal(calls,1,"a materially wide quote must be rejected before an AI request");
  }finally{globalThis.fetch=originalFetch;}
 });
 
