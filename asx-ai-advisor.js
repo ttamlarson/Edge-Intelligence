@@ -3,8 +3,24 @@
 const MAX_RESPONSE_CHARS = 12000;
 const MAX_BARS = 30;
 const MIN_BARS = 51;
-const REVIEW_POLICY_VERSION = "ASX_AI_REVIEW_V2";
+const REVIEW_POLICY_VERSION = "ASX_AI_REVIEW_V3";
 const finite = value => typeof value === "number" && Number.isFinite(value) ? value : null;
+const SYDNEY_SESSION_FORMATTER = new Intl.DateTimeFormat("en-AU", {
+  timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit"
+});
+
+function isCanonicalUtcTimestamp(value) {
+  if (typeof value !== "string" ||
+      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}
+
+function asxSessionDate(timestamp) {
+  const parts = SYDNEY_SESSION_FORMATTER.formatToParts(new Date(timestamp));
+  const fields = Object.fromEntries(parts.filter(part => part.type !== "literal").map(part => [part.type, part.value]));
+  return fields.year + "-" + fields.month + "-" + fields.day;
+}
 
 function responseText(payload) {
   if (typeof payload?.output_text === "string") return payload.output_text;
@@ -20,7 +36,7 @@ function validateInput(candidate, bars, sourceMetadata, reviewClock) {
   if (!candidate || candidate.status !== "PAPER_CANDIDATE" || candidate.executable !== false ||
       candidate.simulatedOnly !== true || !/^[A-Z0-9.]{2,12}$/.test(String(candidate.symbol || "")) ||
       candidate.currency !== "AUD" || typeof candidate.source !== "string" || !candidate.source.trim() ||
-      !Number.isFinite(Date.parse(candidate.observedAt || "")) ||
+      !isCanonicalUtcTimestamp(candidate.observedAt) ||
       finite(candidate.entryReference) === null || candidate.entryReference <= 0 ||
       finite(candidate.stopPrice) === null || candidate.stopPrice <= 0 || candidate.stopPrice >= candidate.entryReference ||
       finite(candidate.targetPrice) === null || candidate.targetPrice <= candidate.entryReference ||
@@ -31,14 +47,16 @@ function validateInput(candidate, bars, sourceMetadata, reviewClock) {
   }
 
   const clean = [];
+  const sessionDates = new Set();
   let previous = -Infinity;
   for (const bar of bars) {
     const timestamp = Date.parse(bar?.timestamp || "");
+    const sessionDate = isCanonicalUtcTimestamp(bar?.timestamp) ? asxSessionDate(timestamp) : null;
     const open = finite(bar?.open), high = finite(bar?.high), low = finite(bar?.low);
     const close = finite(bar?.close);
     const rawVolume = bar?.volume;
     const volume = rawVolume == null ? null : finite(rawVolume);
-    if (!Number.isFinite(timestamp) || timestamp <= previous ||
+    if (!Number.isFinite(timestamp) || timestamp <= previous || !sessionDate || sessionDates.has(sessionDate) ||
         open === null || high === null || low === null || close === null ||
         (rawVolume != null && (volume === null || volume < 0)) ||
         open <= 0 || high <= 0 || low <= 0 || close <= 0 ||
@@ -46,6 +64,7 @@ function validateInput(candidate, bars, sourceMetadata, reviewClock) {
       return { valid: false, reason: "AI review rejected invalid, unordered or incomplete source OHLCV bars." };
     }
     previous = timestamp;
+    sessionDates.add(sessionDate);
     clean.push({
       timestamp: new Date(timestamp).toISOString(),
       open, high, low, close, volume
@@ -53,13 +72,13 @@ function validateInput(candidate, bars, sourceMetadata, reviewClock) {
   }
 
   const observedAt = Date.parse(candidate.observedAt);
-  if (observedAt !== previous) {
+  if (!isCanonicalUtcTimestamp(candidate.observedAt) || observedAt !== previous) {
     return { valid: false, reason: "Candidate observation time does not match the latest supplied source bar." };
   }
 
   let sourceUrl;
   try { sourceUrl = new URL(sourceMetadata?.sourceUrl || ""); } catch { sourceUrl = null; }
-  const retrievedAt = Date.parse(sourceMetadata?.retrievedAt || "");
+  const retrievedAt = isCanonicalUtcTimestamp(sourceMetadata?.retrievedAt) ? Date.parse(sourceMetadata.retrievedAt) : Number.NaN;
   const providerSymbols = sourceMetadata?.symbols;
   const providerRows = sourceMetadata?.providerRowsForSymbol;
   if (!sourceMetadata || sourceMetadata.source !== candidate.source ||
@@ -274,11 +293,14 @@ export async function evaluateAsxAiDecision({
     try { decision = validateDecision(JSON.parse(responseText(payload))); } catch (error) {
       return { status: "AI_BLOCKED_INVALID_DECISION", approved: false, reason: error.message };
     }
-    const actualModel = typeof payload.model === "string" && payload.model.trim()
-      ? payload.model.trim()
-      : model;
-    if (actualModel.length > 120) {
-      return { status: "AI_BLOCKED_INVALID_RESPONSE", approved: false, reason: "OpenAI returned an invalid model identifier." };
+    const actualModel = typeof payload.model === "string" ? payload.model.trim() : "";
+    const providerResponseId = typeof payload.id === "string" ? payload.id.trim() : "";
+    if (payload.status !== "completed" || !actualModel || actualModel.length > 120 ||
+        !providerResponseId || providerResponseId.length > 120) {
+      return {
+        status: "AI_BLOCKED_INVALID_RESPONSE", approved: false,
+        reason: "OpenAI response is incomplete or missing explicit provider model/response identity."
+      };
     }
     let completedAt;
     try {
@@ -310,7 +332,7 @@ export async function evaluateAsxAiDecision({
       reviewPolicyVersion: REVIEW_POLICY_VERSION,
       requestStartedAt,
       reviewedAt,
-      providerResponseId: typeof payload.id === "string" && payload.id.length <= 120 ? payload.id : null,
+      providerResponseId,
       reviewId,
       inputProvenance
     };
