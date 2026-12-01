@@ -219,6 +219,8 @@ export function evaluateEdgeBreakoutSignal({
     round(signalBar.close) > round(fourHourEma20) && round(signalBar.close) > round(signalBar.open);
   const breakoutTrigger = votes >= 2;
   const entryTrigger = breakoutTrigger || pullbackReclaim;
+  const spreadEligible = isCoinSpotSpreadWithinLimit(spreadBps, 50);
+  const volumeEligible = signalBar.volume > 0 && signalBar.volume >= minimumVolume;
   const checks = {
     dailyTrend: dailyBar.close > dailyEma100,
     fourHourTrend: ema50 > ema200,
@@ -226,16 +228,21 @@ export function evaluateEdgeBreakoutSignal({
     breakoutVotes: breakoutTrigger,
     pullbackReclaim,
     entryTrigger,
-    liquidity: signalBar.volume > 0 && signalBar.volume >= minimumVolume && isCoinSpotSpreadWithinLimit(spreadBps, 50),
+    spread: spreadEligible,
+    volume: volumeEligible,
+    // Retain the composite field for existing consumers; expose its individual
+    // blockers separately so operators can distinguish spread from volume.
+    liquidity: spreadEligible && volumeEligible,
     volatility: volatilityPct >= volatilityMinPct && volatilityPct <= volatilityMaxPct
   };
-  // Breakout and pullback reclaim are alternative entry triggers. The higher-timeframe,
-  // liquidity and volatility gates remain mandatory for both paths.
+  // Breakout and pullback reclaim are alternative entry triggers. Higher-timeframe,
+  // spread, volume and volatility gates remain mandatory for both paths.
   const eligible = checks.dailyTrend && checks.fourHourTrend &&
-    checks.positiveLongTrendSlope && checks.entryTrigger && checks.liquidity && checks.volatility;
+    checks.positiveLongTrendSlope && checks.entryTrigger && checks.spread && checks.volume && checks.volatility;
   const triggerModel = !entryTrigger ? null : breakoutTrigger ? "DONCHIAN_BREAKOUT" : "PULLBACK_RECLAIM";
   const failedChecks = Object.entries(checks)
-    .filter(([key, passed]) => passed === false && !["breakoutVotes", "pullbackReclaim"].includes(key))
+    .filter(([key, passed]) => passed === false &&
+      !["breakoutVotes", "pullbackReclaim", "liquidity"].includes(key))
     .map(([key]) => key);
   const stopDistance = volatility * 2.5;
   const elapsedIntervals = Math.round(

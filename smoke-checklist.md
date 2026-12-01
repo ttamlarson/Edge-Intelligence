@@ -496,3 +496,11 @@
 
 - [x] The initial paper-panel status now reports five-minute MTF slots (:05 through :55 UTC; :00 reserved), matching the deployed Worker cron and history panel.
 - [x] A static Node regression checks the paper-panel copy and rejects the stale 15-minute MTF cadence wording.
+
+
+## 2026-12-01 MTF spread/volume blocker diagnostics
+
+- [x] The deterministic MTF signal reports spread and base-volume eligibility independently while retaining the legacy composite liquidity boolean.
+- [x] Paper-entry eligibility still requires both the 50 bps spread ceiling and positive/minimum completed-candle volume; no threshold or cost model is relaxed.
+- [x] Failed-check diagnostics report the precise spread-only or volume-only blocker without duplicating the composite liquidity label.
+- [x] Regression covers spread-only failure, volume-only failure and the exact 50 bps accepted boundary.
