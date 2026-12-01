@@ -131,10 +131,28 @@ test("spread, liquidity and bearish regime filters fail closed", () => {
   const asOf = Date.parse(fourHourCandles.at(-1).timestamp) + 4 * 3600000;
   const wide = evaluateEdgeBreakoutSignal({ dailyCandles, fourHourCandles, asOf, spreadBps: 51 });
   assert.equal(wide.status, "NO_TRADE");
+  assert.equal(wide.checks.spread, false);
+  assert.equal(wide.checks.volume, true);
   assert.equal(wide.checks.liquidity, false);
-  const thin = evaluateEdgeBreakoutSignal({ dailyCandles, fourHourCandles: fourHourCandles.map(c => ({ ...c, volume: 0 })), asOf, minimumVolume: 1 });
+  assert.ok(wide.failedChecks.includes("spread"));
+  assert.ok(!wide.failedChecks.includes("volume"));
+  assert.ok(!wide.failedChecks.includes("liquidity"), "do not duplicate the composite blocker");
+
+  const thin = evaluateEdgeBreakoutSignal({
+    dailyCandles, fourHourCandles: fourHourCandles.map(c => ({ ...c, volume: 0 })),
+    asOf, spreadBps: 10, minimumVolume: 1
+  });
   assert.equal(thin.status, "NO_TRADE");
+  assert.equal(thin.checks.spread, true);
+  assert.equal(thin.checks.volume, false);
   assert.equal(thin.checks.liquidity, false);
+  assert.ok(thin.failedChecks.includes("volume"));
+  assert.ok(!thin.failedChecks.includes("spread"));
+
+  const atLimit = evaluateEdgeBreakoutSignal({ dailyCandles, fourHourCandles, asOf, spreadBps: 50 });
+  assert.equal(atLimit.checks.spread, true, "the existing exact 50 bps ceiling remains eligible");
+  assert.equal(atLimit.checks.volume, true);
+  assert.equal(atLimit.checks.liquidity, true);
   const bearish = dailyCandles.map(c => ({ ...c }));
   bearish[bearish.length - 1].close = 1;
   bearish[bearish.length - 1].low = 0.9;
