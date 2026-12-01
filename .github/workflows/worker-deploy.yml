@@ -23,6 +23,8 @@ on:
       - "coinspot-mtf-paper.js"
       - "coinspot-mtf-performance.js"
       - "edge-mtf-breakout-strategy.js"
+      - "early-reversal-shadow.js"
+      - "early-reversal-walk-forward.js"
       - "coinspot-paper.js"
       - "crypto-auto-paper.js"
       - "coinspot-strategy.js"

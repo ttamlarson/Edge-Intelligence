@@ -8,3 +8,13 @@ test("Worker deployment path filter includes the MTF performance module and excl
   assert.match(workflow, /^\s+- "coinspot-mtf-performance\.js"$/m);
   assert.doesNotMatch(workflow, /^\s+- "tests\/\*\*"$/m);
 });
+
+
+test("Worker deployment watches every literal module imported by index.js", () => {
+  const indexSource = readFileSync(new URL("../index.js", import.meta.url), "utf8");
+  const staticImports = [...indexSource.matchAll(/from\s+"\.\/([^"]+)"/g)].map(match => match[1]);
+  const dynamicImports = [...indexSource.matchAll(/import\(\s*"\.\/([^"]+)"\s*\)/g)].map(match => match[1]);
+  const watched = new Set([...workflow.matchAll(/^\s+- "([^"]+)"$/gm)].map(match => match[1]));
+  const missing = [...new Set([...staticImports, ...dynamicImports])].filter(path => !watched.has(path));
+  assert.deepEqual(missing, [], "every literal Worker module import must trigger a production deployment");
+});

@@ -474,3 +474,5 @@
 - [x] The shared ULP-scale tolerance is applied consistently to deterministic MTF signal generation, executable quote validation, AI-review input/provenance, shadow signals and walk-forward cost validation.
 - [x] A material spread excess (50 bps + 1e-9) remains rejected; no decimal rounding or practical spread allowance is introduced.
 - [x] Fee/slippage, position sizing, stops, daily-loss limits, paper-only state and live-trading safety flags remain unchanged.
+
+- [x] Worker deployment path-filter regression checks every literal static/dynamic module import from index.js; early-reversal-shadow.js and early-reversal-walk-forward.js are included.

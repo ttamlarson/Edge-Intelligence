@@ -1082,3 +1082,5 @@ Updated after local implementation and automated verification on `edge-productio
 - Added regression tests for exact-boundary acceptance and material-excess rejection across the market-data helper, MTF ledger, deterministic strategy, AI review, shadow signal and walk-forward research.
 - No spread ceiling, fee/slippage assumption, sizing rule, stop, daily-loss limit, data requirement, CoinSpot permission, paper-only marker or live-trading safety flag was changed. No real order, cancellation, withdrawal or transfer route was added.
 - CI, Pages deployment and post-merge Worker deployment/runtime verification are required before marking production rollout complete.
+
+- Review also found the Worker deployment path filter omitted early-reversal-shadow.js and early-reversal-walk-forward.js even though index.js imports them. Added both paths and a regression that compares all literal static/dynamic imports against the deployment filter, so future edits to either research module trigger a Worker deployment.
