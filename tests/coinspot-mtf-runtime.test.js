@@ -1691,6 +1691,8 @@ test("CoinSpot MTF scheduled success emits a structured paper-only runtime summa
   assert.deepEqual(summary.markets.map(m=>m.pair),["BTC/AUD","ETH/AUD"]);
   assert.ok(summary.markets.every(m=>m.shadowBacktestStatus==="DEFERRED_ON_SCHEDULED_SCAN"),"five-minute paper scans must defer CPU-heavy walk-forward research");
    assert.ok(summary.markets.every(m=>Number.isFinite(Date.parse(m.quoteRetrievedAt))));
+  assert.equal(summary.historySyncConsistency?.status,"CONSISTENT_IN_MEMORY_SNAPSHOT");
+  assert.ok(["VALIDATED","NOT_REQUIRED"].includes(summary.historyRevisionGuard?.status));
   assert.deepEqual(summary.ledger,{
    startingCapitalAud:100,
    cashAud:100,
