@@ -306,6 +306,7 @@ test("ASX autopilot opens only after deterministic screening and a valid AI appr
   const openPosition = result.portfolio.positions.find(position => position.status === "OPEN_PAPER");
   assert.equal(openPosition.aiReview.reviewId, opened.ai.reviewId);
   assert.equal(openPosition.aiReview.model, "provider-resolved-asx-model");
+  assert.equal(openPosition.aiReview.providerResponseId, "resp_asx_paper_test");
   assert.equal(openPosition.aiReview.reviewPolicyVersion, "ASX_AI_REVIEW_V3");
   assert.ok(Date.parse(openPosition.aiReview.requestStartedAt) <= Date.parse(openPosition.aiReview.reviewedAt));
   assert.equal(openPosition.openedAt, openPosition.aiReview.reviewedAt);
