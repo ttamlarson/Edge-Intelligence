@@ -326,6 +326,13 @@
 - [ ] Verify the CoinSpot MTF history panel describes the deployed five-minute UTC slots (:05 through :55) and reserves :00; no stale 15-minute MTF cadence text should remain.
 
 
+
+## CoinSpot MTF completed four-hour candle cutoff
+- [x] At 07:59:59.999 UTC, a stored 04:00 candle is excluded because its four-hour interval has not ended; validated storage counts remain distinct from completed-candle counts, and indicators, signal windows and `signalAt` use only the last fully closed candle.
+- [x] At exactly 08:00 UTC, the same 04:00 candle becomes eligible and completed-candle, indicator and signal timestamps advance together.
+- [x] No synthetic OHLCV is introduced; history integrity, AUD-pair checks, fees/slippage, sizing, stops, daily-loss limits, `paperOnly: true` and `liveTradingEnabled: false` remain unchanged.
+
+
 ## CoinSpot MTF performance fee-evidence regression
 
 - [x] Confirm the derived performance calculator accepts only finite, non-negative numeric entry and exit fees for retained closed-trade records.
