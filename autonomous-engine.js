@@ -12,6 +12,12 @@ const DEFAULT_ASX_COMMISSION_RATE = 0.0008;
 const num = value => value === null || value === undefined || value === "" ? null : Number.isFinite(Number(value)) ? Number(value) : null;
 const round2 = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const roundPrice = value => Number.isFinite(value) ? Math.round((value + Number.EPSILON) * 10000) / 10000 : value;
+const isCanonicalUtcTimestamp = value => {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+};
 const resolveAsxCostAssumptions = costs => {
   const supplied = costs ?? {};
   return {
@@ -188,34 +194,34 @@ export function openPaperPosition(portfolio, candidate, { id, openedAt = new Dat
   if (!candidate || candidate.status !== "PAPER_CANDIDATE" || candidate.executable !== false || candidate.simulatedOnly !== true) return { accepted: false, reason: "Only validated paper candidates can be opened." };
 
   const symbol = candidate.symbol;
-  const candidateObservedTimestamp = Date.parse(candidate.observedAt || "");
+  const candidateObservedTimestamp = isCanonicalUtcTimestamp(candidate.observedAt) ? Date.parse(candidate.observedAt) : Number.NaN;
   const aiReview = candidate.aiReview;
   if (aiReview !== undefined) {
     const provenance = aiReview?.inputProvenance;
-    const reviewedTimestamp = Date.parse(aiReview?.reviewedAt || "");
+    const reviewedTimestamp = isCanonicalUtcTimestamp(aiReview?.reviewedAt) ? Date.parse(aiReview.reviewedAt) : Number.NaN;
     const validAiReview = aiReview?.status === "AI_APPROVED_PAPER_CANDIDATE" &&
       aiReview?.decision === "APPROVE" && Number.isFinite(aiReview?.confidence) &&
       aiReview.confidence >= 75 && aiReview.confidence <= 100 &&
       Number.isFinite(aiReview?.predictedWinProbability) &&
       aiReview.predictedWinProbability >= 0 && aiReview.predictedWinProbability <= 1 &&
       Array.isArray(aiReview?.riskFlags) && aiReview.riskFlags.length === 0 &&
-      typeof aiReview?.model === "string" && aiReview.model.length > 0 &&
+      typeof aiReview?.model === "string" && aiReview.model.trim().length > 0 && aiReview.model.length <= 120 &&
       typeof aiReview?.reviewId === "string" && aiReview.reviewId.length > 0 && aiReview.reviewId.length <= 200 &&
-      aiReview?.reviewPolicyVersion === "ASX_AI_REVIEW_V2" &&
-      typeof aiReview?.requestedModel === "string" && aiReview.requestedModel.length > 0 && aiReview.requestedModel.length <= 120 &&
-      typeof aiReview?.requestStartedAt === "string" &&
+      aiReview?.reviewPolicyVersion === "ASX_AI_REVIEW_V3" &&
+      typeof aiReview?.requestedModel === "string" && aiReview.requestedModel.trim().length > 0 && aiReview.requestedModel.length <= 120 &&
+      typeof aiReview?.providerResponseId === "string" && aiReview.providerResponseId.trim().length > 0 && aiReview.providerResponseId.length <= 120 &&
+      isCanonicalUtcTimestamp(aiReview?.requestStartedAt) &&
       Number.isFinite(reviewedTimestamp) && reviewedTimestamp >= candidateObservedTimestamp && reviewedTimestamp <= now + 5 * 60_000 &&
-      Number.isFinite(Date.parse(aiReview.requestStartedAt)) &&
-      Date.parse(aiReview.requestStartedAt) >= Date.parse(provenance?.retrievedAt || "") &&
+      Date.parse(aiReview.requestStartedAt) >= (isCanonicalUtcTimestamp(provenance?.retrievedAt) ? Date.parse(provenance.retrievedAt) : Number.POSITIVE_INFINITY) &&
       Date.parse(aiReview.requestStartedAt) <= reviewedTimestamp &&
       provenance?.reviewRequestStartedAt === aiReview.requestStartedAt &&
       provenance?.sourceMetadataVersion === 1 &&
       provenance?.currency === "AUD" && provenance?.source === candidate.source &&
-      Date.parse(provenance?.observedAt || "") === Date.parse(candidate.observedAt || "") &&
+      isCanonicalUtcTimestamp(provenance?.observedAt) && Date.parse(provenance.observedAt) === candidateObservedTimestamp &&
       provenance?.sourceVerification === "NOT_INDEPENDENTLY_VERIFIED" &&
       typeof provenance?.sourceUrl === "string" &&
       (() => { try { const url = new URL(provenance.sourceUrl); return url.protocol === "https:" && ["datacedar.com", "www.datacedar.com"].includes(url.hostname) && !url.username && !url.password && !url.search && !url.hash; } catch { return false; } })() &&
-      Number.isFinite(Date.parse(provenance?.retrievedAt || "")) &&
+      isCanonicalUtcTimestamp(provenance?.retrievedAt) &&
       Date.parse(provenance.retrievedAt) >= Date.parse(provenance.observedAt) &&
       provenance?.exchange === "ASX" && provenance?.timeframe === "1d" &&
       provenance?.adjustment === "raw" && provenance?.dataClass === "historical_market_data_not_realtime" &&

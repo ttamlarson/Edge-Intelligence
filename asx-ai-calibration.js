@@ -168,7 +168,13 @@ export function calculateAsxAiCalibration(closedTrades, {
       (review.reviewPolicyVersion === undefined ? sourceMetadataValid : review.reviewPolicyVersion === policyVersion && sourceMetadataValid) &&
       review.decision === "APPROVE" && typeof review.reviewId === "string" &&
       review.reviewId.length > 0 && review.reviewId.length <= 200 &&
-      typeof review.model === "string" && review.model.length > 0 &&
+      typeof review.model === "string" && review.model.trim().length > 0 && review.model.length <= 120 &&
+      (!hasReviewPolicyVersion || (
+        typeof review.requestedModel === "string" && review.requestedModel.trim().length > 0 &&
+        review.requestedModel.length <= 120 &&
+        typeof review.providerResponseId === "string" && review.providerResponseId.trim().length > 0 &&
+        review.providerResponseId.length <= 120
+      )) &&
       Number.isFinite(review.confidence) && review.confidence >= 75 && review.confidence <= 100 &&
       Number.isFinite(probability) && probability >= 0 && probability <= 1 &&
       Array.isArray(review.riskFlags) && review.riskFlags.length === 0 &&

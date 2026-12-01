@@ -22,7 +22,7 @@ const sourceMetadata = {
   timeframe: "1d", adjustment: "raw", dataClass: "historical_market_data_not_realtime",
   symbols: ["BHP"], providerRowsForSymbol: 60
 };
-const aiResponse = (decision, extra = {}) => new Response(JSON.stringify({ output_text: JSON.stringify(decision), ...extra }), {
+const aiResponse = (decision, extra = {}) => new Response(JSON.stringify({ id: "resp_test_fixture", model: "test-provider-model", status: "completed", output_text: JSON.stringify(decision), ...extra }), {
   status: 200, headers: { "Content-Type": "application/json" }
 });
 const approve = {
@@ -110,10 +110,52 @@ test("AI review records provider model identity and completion time rather than 
   });
   assert.equal(result.model, "provider-resolved-model-v2");
   assert.equal(result.requestedModel, "requested-model-alias");
-  assert.equal(result.reviewPolicyVersion, "ASX_AI_REVIEW_V2");
+  assert.equal(result.reviewPolicyVersion, "ASX_AI_REVIEW_V3");
   assert.equal(result.requestStartedAt, new Date(startedAt).toISOString());
   assert.equal(result.reviewedAt, new Date(completedAt).toISOString());
   assert.equal(result.providerResponseId, "resp_asx_audit");
+});
+
+
+test("AI advisor requires a completed response with explicit provider model and response identity", async () => {
+  for (const metadata of [
+    { model: undefined },
+    { id: undefined },
+    { status: "incomplete" }
+  ]) {
+    const result = await evaluateAsxAiDecision({
+      candidate, bars, sourceMetadata, apiKey: "test",
+      fetchImpl: async () => aiResponse(approve, metadata)
+    });
+    assert.equal(result.status, "AI_BLOCKED_INVALID_RESPONSE");
+    assert.equal(result.approved, false);
+    assert.equal(result.model, undefined);
+    assert.equal(result.providerResponseId, undefined);
+  }
+});
+
+test("AI advisor requires canonical UTC timestamps and one bar per Sydney session", async () => {
+  let called = false;
+  const timezoneNaiveBars = bars.map((bar, index) => index === 10
+    ? { ...bar, timestamp: bar.timestamp.replace(/\.000Z$/, "") }
+    : bar);
+  const duplicateSydneySession = bars.map((bar, index) => index === 1
+    ? { ...bar, timestamp: new Date(Date.parse(bars[0].timestamp) + 60 * 60 * 1000).toISOString() }
+    : bar);
+  for (const invalid of [timezoneNaiveBars, duplicateSydneySession]) {
+    const result = await evaluateAsxAiDecision({
+      candidate, bars: invalid, sourceMetadata, apiKey: "test",
+      fetchImpl: async () => { called = true; return aiResponse(approve); }
+    });
+    assert.equal(result.status, "AI_BLOCKED_INVALID_INPUT");
+    assert.equal(result.approved, false);
+  }
+  const invalidRetrievalClock = await evaluateAsxAiDecision({
+    candidate, bars, sourceMetadata: { ...sourceMetadata, retrievedAt: "2026-11-20T06:00:00" },
+    apiKey: "test", fetchImpl: async () => { called = true; return aiResponse(approve); }
+  });
+  assert.equal(invalidRetrievalClock.status, "AI_BLOCKED_INVALID_INPUT");
+  assert.equal(called, false);
 });
 
 test("AI advisor blocks low confidence, risk flags and non-approval decisions", async () => {
