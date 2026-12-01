@@ -3113,8 +3113,14 @@ export default {
             aiGateStatus: market.aiGateStatus || "NOT_REQUIRED"
           })),
           ledger: {
-            equityAud: snapshot.equityAud,
+            startingCapitalAud: snapshot.startingCapitalAud,
             cashAud: snapshot.cashAud,
+            equityAud: snapshot.equityAud,
+            realizedPnlAud: snapshot.realizedPnlAud,
+            unrealizedPnlAud: snapshot.unrealizedPnlAud,
+            dailyLossAud: snapshot.dailyLossAud,
+            riskAccountingVersion: snapshot.riskAccountingVersion,
+            updatedAt: snapshot.updatedAt,
             openPosition: snapshot.openPosition?.coin || null,
             positionMarkStatus: snapshot.openPosition?.markStatus || null,
             positionLastMarkAt: snapshot.openPosition?.lastMarkAt || null,
