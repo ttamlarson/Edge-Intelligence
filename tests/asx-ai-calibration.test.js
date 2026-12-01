@@ -113,6 +113,8 @@ test("AI calibration separates review-policy versions even when the provider mod
   const rows = Array.from({ length: 40 }, (_, i) => {
     const row = trade(i, 0.6, i % 2 === 0);
     row.aiReview.reviewPolicyVersion = i < 20 ? "ASX_AI_REVIEW_V2" : "ASX_AI_REVIEW_V3";
+    row.aiReview.requestedModel = "test-requested-model";
+    row.aiReview.providerResponseId = "resp_calibration_" + i;
     row.aiReview.requestStartedAt = row.aiReview.reviewedAt;
     Object.assign(row.aiReview.inputProvenance, {
       sourceMetadataVersion: 1,
@@ -141,7 +143,9 @@ test("AI calibration separates review-policy versions even when the provider mod
 test("versioned ASX reviews require complete timezone-aware provider provenance and retrieval chronology", () => {
   const versioned = index => {
     const row = trade(index, 0.7, true);
-    row.aiReview.reviewPolicyVersion = "ASX_AI_REVIEW_V2";
+    row.aiReview.reviewPolicyVersion = "ASX_AI_REVIEW_V3";
+    row.aiReview.requestedModel = "test-requested-model";
+    row.aiReview.providerResponseId = "resp_calibration_" + index;
     row.aiReview.requestStartedAt = row.aiReview.reviewedAt;
     Object.assign(row.aiReview.inputProvenance, {
       sourceMetadataVersion: 1,
@@ -164,13 +168,16 @@ test("versioned ASX reviews require complete timezone-aware provider provenance 
   const retrievedAfterRequest = versioned(13);
   retrievedAfterRequest.aiReview.inputProvenance.retrievedAt =
     new Date(Date.parse(retrievedAfterRequest.aiReview.requestStartedAt) + 1000).toISOString();
+  const missingProviderIdentity = versioned(14);
+  delete missingProviderIdentity.aiReview.requestedModel;
+  delete missingProviderIdentity.aiReview.providerResponseId;
 
   const result = calculateAsxAiCalibration(
-    [valid, missingVersion, timezoneNaive, retrievedAfterRequest],
+    [valid, missingVersion, timezoneNaive, retrievedAfterRequest, missingProviderIdentity],
     { holdoutFraction: 0.25, minimumOutOfSampleSamples: 1 }
   );
   assert.equal(result.totalEligibleTrades, 1);
-  assert.equal(result.invalidReviewCount, 3);
+  assert.equal(result.invalidReviewCount, 4);
   assert.equal(result.status, "EARLY_CALIBRATION_MONITORING");
   assert.equal(result.outOfSampleSampleCount, 1);
 });
