@@ -2188,10 +2188,6 @@ test("CoinSpot MTF provider probe refreshes at 24 hours and fails closed on inco
     .readOnlyHistory.partitionHistory[0];
    partition.variants.push(structuredClone(partition.variants[2]));
   },
-  state => {
-   state.providerProbe.markets.find(market => market.coin === "BTC")
-    .readOnlyHistory.partitionValidation.partitionTradeCount += 1;
-  }
  ];
  for (const [index, corrupt] of corruptions.entries()) {
   const invalid = validState();
@@ -2199,4 +2195,10 @@ test("CoinSpot MTF provider probe refreshes at 24 hours and fails closed on inco
   assert.equal(__test.coinSpotMtfProviderProbeRequired(invalid, Date.parse(checkedAt) + 60_000), true,
    "invalid provider-probe evidence case " + index + " must force a fresh read-only probe");
  }
+
+ const staleDerivedSummary = validState();
+ staleDerivedSummary.providerProbe.markets.find(market => market.coin === "BTC")
+  .readOnlyHistory.partitionValidation.partitionTradeCount += 1;
+ assert.equal(__test.coinSpotMtfProviderProbeRequired(staleDerivedSummary, Date.parse(checkedAt) + 60_000), false,
+  "validated raw partition rows remain reusable while the derived summary is repaired at the next history checkpoint");
 });
