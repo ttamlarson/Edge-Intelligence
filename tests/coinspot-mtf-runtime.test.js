@@ -1774,6 +1774,65 @@ test("CoinSpot MTF excludes an incomplete leading UTC day before warming long fo
  }finally{globalThis.fetch=originalFetch;}
 });
 
+
+test("CoinSpot MTF excludes an in-progress trailing four-hour candle until its exact UTC close", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const day=24*60*60*1000,fourHours=4*60*60*1000;
+ const daily=Array.from({length:124},(_,index)=>{
+  const close=100+index*0.5;
+  return {
+   timestamp:new Date(Date.parse("2026-07-27T00:00:00.000Z")+index*day).toISOString(),
+   open:close-0.1,high:close+0.3,low:close-0.3,close,volume:1000,tradeCount:6
+  };
+ });
+ const fourHour=Array.from({length:421},(_,index)=>{
+  const close=200+index*0.1+(index===419?2:0)+(index===420?1:0);
+  const timestamp=Date.parse("2026-09-18T04:00:00.000Z")+index*fourHours;
+  return {
+   timestamp:new Date(timestamp).toISOString(),
+   open:close-0.1,high:close+0.3,low:close-0.3,close,volume:100,tradeCount:1
+  };
+ });
+ const trackedCounts=attachTrackedHistory(daily,fourHour);
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",nextDate:"2026-11-27",liveTradingEnabled:false,
+  markets:{
+   BTC:{dailyCandles:structuredClone(daily),fourHourCandles:structuredClone(fourHour),tradesFetched:1000,tradesFetchedByDate:trackedCounts},
+   ETH:{dailyCandles:structuredClone(daily),fourHourCandles:structuredClone(fourHour),tradesFetched:500,tradesFetchedByDate:trackedCounts}
+  }
+ }));
+ globalThis.fetch=async()=>new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:100.1,last:100.05}}),{status:200,headers:{"Content-Type":"application/json"}});
+ try{
+  const beforeClose=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},"2026-11-27T07:59:59.999Z");
+  const btcBefore=beforeClose.markets.find(market=>market.coin==="BTC");
+  assert.equal(btcBefore.history.historyIntegrityStatus,"VALIDATED");
+  assert.equal(btcBefore.history.storedFourHourCandles,421);
+  assert.equal(btcBefore.history.validatedFourHourCandles,421);
+  assert.equal(btcBefore.history.fourHourCandles,420,
+   "the 04:00 UTC bar is still forming one millisecond before its 08:00 close");
+  assert.equal(btcBefore.history.indicatorFourHourCandles,415);
+  assert.equal(btcBefore.history.lastCompletedFourHourAt,"2026-11-27T00:00:00.000Z");
+  assert.equal(btcBefore.history.lastCompletedFourHourClose,fourHour[419].close);
+  assert.equal(btcBefore.signal.signalAt,"2026-11-27T00:00:00.000Z");
+  assert.equal(btcBefore.signal.indicators.fourHourClose,fourHour[419].close);
+  assert.equal(btcBefore.history.signalWindowFourHourCandles,240);
+  assert.equal(btcBefore.history.signalWindowMissingIntervals,0);
+
+  const atClose=await __test.getCoinSpotMtfStrategy({EDGE_KV:kv.binding},"2026-11-27T08:00:00.000Z");
+  const btcAtClose=atClose.markets.find(market=>market.coin==="BTC");
+  assert.equal(btcAtClose.history.validatedFourHourCandles,421);
+  assert.equal(btcAtClose.history.fourHourCandles,421,
+   "the same 04:00 UTC bar becomes complete at exactly 08:00 UTC");
+  assert.equal(btcAtClose.history.indicatorFourHourCandles,416);
+  assert.equal(btcAtClose.history.lastCompletedFourHourAt,"2026-11-27T04:00:00.000Z");
+  assert.equal(btcAtClose.history.lastCompletedFourHourClose,fourHour[420].close);
+  assert.equal(btcAtClose.signal.signalAt,"2026-11-27T04:00:00.000Z");
+  assert.equal(btcAtClose.signal.indicators.fourHourClose,fourHour[420].close);
+  assert.equal(btcAtClose.history.signalWindowFourHourCandles,240);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+
 test("CoinSpot MTF paper snapshot reports the exact contiguous-history blocker after a recent gap", async () => {
  const kv=kvStore(),originalFetch=globalThis.fetch;
  const daily=Array.from({length:122},(_,index)=>{
