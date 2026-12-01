@@ -338,7 +338,7 @@
 
 ## CoinSpot MTF provider-probe freshness and coverage
 - [x] A canonical, non-future `lastProviderProbeAt` with exactly one BTC and one ETH probe and two 12-hour partitions per market is reused until the 24-hour refresh boundary; the exact boundary forces revalidation.
-- [x] Future-dated or non-canonical probe clocks, unauthenticated status, missing/duplicate BTC or ETH coverage, mismatched AUD pair identity, incomplete partitions/formats, duplicate format evidence and mismatched derived partition summaries force an early read-only refresh.
+- [x] Future-dated or non-canonical probe clocks, unauthenticated status, missing/duplicate BTC or ETH coverage, mismatched AUD pair identity, incomplete partitions/formats and duplicate format evidence force an early read-only refresh; stale derived summaries are recomputed from validated raw partition rows and repaired without repeating the provider probe.
 - [x] The existing five-minute runtime test confirms a valid recent probe is reused without repeating the provider health/status probe; ordinary history requests and quote/position management continue within the bounded request budget.
 - [x] The new direct regression test verifies invalid probe evidence forces revalidation without mutating the paper ledger, strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, `paperOnly: true` or `liveTradingEnabled: false`.
 
