@@ -453,7 +453,7 @@
 - [x] Actual v235 scheduled scan at `2026-11-30T11:20:37.210Z` completed as `COLLECTING_LIVE_DAY`, with no last error; history/status/strategy KV clocks converged and revision guard validated.
 - [x] BTC/AUD and ETH/AUD volume evidence matched exactly at 4.94485235 and 6.92190562 base units respectively; both markets remain NO_TRADE for bearish multi-timeframe/entry-trigger reasons, not liquidity or history-readiness failures.
 - [x] Ledger remains A$100 cash/equity, zero positions/trades/P&L/fees; paper-only true and live trading false.
-- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
+- [ ] Next authenticated provider reconciliation due around `2026-12-01T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
 
 ## CoinSpot MTF scheduled timestamp guard — production verification, 30 November 2026
 
@@ -465,7 +465,7 @@
 - [x] KV status/history/strategy clocks converged; consistency `CONSISTENT_IN_MEMORY_SNAPSHOT`, revision guard `VALIDATED`.
 - [x] BTC/AUD and ETH/AUD each retain 126 daily and 720 four-hour candles; validated four-hour counts 718/720, 240-candle signal windows, zero invalid OHLCV/duplicate/noncanonical/misaligned records, and zero complete-day aggregate mismatches across 119 BTC / 117 ETH days.
 - [x] Both pairs remain `NO_TRADE` due bearish daily/four-hour/long-slope gates and no entry trigger; ETH additionally fails the 50 bps spread/liquidity gate. Ledger remains A$100, zero positions, zero closed trades and zero P&L.
-- [ ] Next authenticated provider reconciliation due around `2026-11-30T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
+- [ ] Next authenticated provider reconciliation due around `2026-12-01T13:15:37Z`; owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
 
 
 ## CoinSpot MTF 50 bps floating-point boundary
@@ -476,3 +476,17 @@
 - [x] Fee/slippage, position sizing, stops, daily-loss limits, paper-only state and live-trading safety flags remain unchanged.
 
 - [x] Worker deployment path-filter regression checks every literal static/dynamic module import from index.js; early-reversal-shadow.js and early-reversal-walk-forward.js are included.
+
+
+## 2026-12-01 post-merge v243 production verification
+
+- [x] PR #204 merged as `636f680490b2abee869a8e3a98ac7737c5f386f7`; PR CI #2241 and main CI #2242 each passed 536/536 tests.
+- [x] Worker deployment workflow #267 succeeded: Worker v243 `f650376d-2aaa-4d20-8d2f-c4b4d6164437` at 100%, deployment `bdd28331-0561-415f-a7d9-5d68a9568b4b`; five-minute cron retained.
+- [x] Pages production workflow #420 succeeded: deployment `5be48451-8d00-40a8-92ff-d3f624ed6142` for the merged main commit.
+- [x] Actual v243 MTF scan at `2026-12-01T08:20:37.274Z` completed successfully, `COLLECTING_LIVE_DAY`, no error, 2/36 history requests; no scan errors in the checked post-deployment window.
+- [x] KV status/history clocks converged; `CONSISTENT_IN_MEMORY_SNAPSHOT`, revision guard `VALIDATED`, last error null.
+- [x] BTC/AUD and ETH/AUD histories remained validated with 240-candle signal windows; ETH's one zero-trade interval is independently confirmed and no synthetic candle was added.
+- [x] Latest current-day batches: BTC 448, ETH 66 accepted trades; zero partial records and zero pending windows. Provider probe remains authenticated (BTC 868/868, ETH 114/114, zero out-of-range).
+- [x] Both markets remain `NO_TRADE` due bearish daily/four-hour/long-slope and missing entry trigger; both also exceed the 50 bps spread ceiling at this scan. AI review correctly remains `NOT_REQUIRED`.
+- [x] Ledger remains A$100 cash/equity, zero P&L, no positions or closed trades; paper-only true and live trading false.
+- [ ] Owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
