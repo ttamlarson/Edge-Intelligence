@@ -1,3 +1,4 @@
+import { isCoinSpotSpreadWithinLimit } from "./coinspot.js";
 // Chronological, cost-adjusted research for the early-reversal shadow strategy.
 // This module is deliberately isolated from the paper ledger and all exchange execution.
 import { evaluateEarlyReversalShadow } from "./early-reversal-shadow.js";
@@ -381,7 +382,7 @@ export function walkForwardEarlyReversalShadow({
   if (!["BTC/AUD", "ETH/AUD"].includes(ticker) ||
       typeof source !== "string" || !source.trim() || source.length > 120 ||
       !Number.isFinite(clock) || ![spreadBps, feeRate, slippageBps, initialHistoryFraction].every(Number.isFinite) ||
-      spreadBps < 0 || spreadBps > 50 || feeRate < 0 || feeRate > 0.02 ||
+      spreadBps < 0 || !isCoinSpotSpreadWithinLimit(spreadBps, CONFIG.spreadBps) || feeRate < 0 || feeRate > 0.02 ||
       slippageBps < 0 || slippageBps > 500 ||
       initialHistoryFraction < 0.5 || initialHistoryFraction > 0.8 ||
       !Number.isInteger(foldCount) || foldCount < 2 || foldCount > 6 ||

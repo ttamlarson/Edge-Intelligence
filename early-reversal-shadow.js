@@ -1,3 +1,4 @@
+import { isCoinSpotSpreadWithinLimit } from "./coinspot.js";
 // Experimental early-reversal signal research. Shadow-only: never accepted by the paper ledger.
 const DAY = 86400000;
 const FOUR_HOURS = 14400000;
@@ -158,7 +159,7 @@ export function evaluateEarlyReversalShadow({
     fourHourSlowSlope: fourHourEma50 > priorFourHourEma50,
     entryTrigger: reclaim || breakout,
     momentum: momentum >= 50 && momentum <= 72,
-    liquidity: signalBar.volume > 0 && signalBar.volume >= minimumVolume && spreadBps <= 50,
+    liquidity: signalBar.volume > 0 && signalBar.volume >= minimumVolume && isCoinSpotSpreadWithinLimit(spreadBps, 50),
     volatility: volatilityPct >= volatilityMinPct && volatilityPct <= volatilityMaxPct
   };
   const failedChecks = Object.entries(checks).filter(([, passed]) => !passed).map(([key]) => key);

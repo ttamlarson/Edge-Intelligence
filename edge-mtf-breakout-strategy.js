@@ -1,3 +1,4 @@
+import { isCoinSpotSpreadWithinLimit } from "./coinspot.js";
 // EDGE multi-timeframe crypto trend/breakout research engine.
 // Pure signal/risk functions only: no exchange calls and no order placement.
 const finite = value => typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -225,7 +226,7 @@ export function evaluateEdgeBreakoutSignal({
     breakoutVotes: breakoutTrigger,
     pullbackReclaim,
     entryTrigger,
-    liquidity: signalBar.volume > 0 && signalBar.volume >= minimumVolume && spreadBps <= 50,
+    liquidity: signalBar.volume > 0 && signalBar.volume >= minimumVolume && isCoinSpotSpreadWithinLimit(spreadBps, 50),
     volatility: volatilityPct >= volatilityMinPct && volatilityPct <= volatilityMaxPct
   };
   // Breakout and pullback reclaim are alternative entry triggers. The higher-timeframe,
