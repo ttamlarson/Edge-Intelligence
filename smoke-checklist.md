@@ -323,7 +323,7 @@
 - [x] Confirm the ledger remains AUD paper-only, live trading disabled, and risk/fee/slippage controls unchanged.
 
 
-- [ ] Verify the CoinSpot MTF history panel describes the deployed five-minute UTC slots (:05 through :55) and reserves :00; no stale 15-minute MTF cadence text should remain.
+- [x] Verify the CoinSpot MTF history panel and initial paper-panel status copy describe the deployed five-minute UTC slots (:05 through :55) and reserve :00; a static UI regression rejects stale 15-minute MTF cadence text.
 
 
 
@@ -490,3 +490,9 @@
 - [x] Both markets remain `NO_TRADE` due bearish daily/four-hour/long-slope and missing entry trigger; both also exceed the 50 bps spread ceiling at this scan. AI review correctly remains `NOT_REQUIRED`.
 - [x] Ledger remains A$100 cash/equity, zero P&L, no positions or closed trades; paper-only true and live trading false.
 - [ ] Owner-authenticated Cloudflare Access browser-session smoke test still requires an owner session.
+
+
+## 2026-12-01 CoinSpot MTF cadence copy regression
+
+- [x] The initial paper-panel status now reports five-minute MTF slots (:05 through :55 UTC; :00 reserved), matching the deployed Worker cron and history panel.
+- [x] A static Node regression checks the paper-panel copy and rejects the stale 15-minute MTF cadence wording.
