@@ -141,6 +141,7 @@
 - [ ] Strip both cost/risk model-version markers from a versioned open position and closed trade while retaining reference-price/risk evidence; validation must fail closed. Confirm genuinely legacy records without versioned evidence remain readable.
 - [ ] Confirm current quotes are still fetched during history warm-up so existing positions remain marked and stop-managed, and new positions immediately reflect bid-side fees/slippage in equity and daily loss.
 - [ ] Do not treat a market as entry-ready until at least 110 completed daily and 210 completed four-hour candles are fresh, contiguous and validated; continue forward paper validation. Live trading remains disabled and is outside this paper workflow.
+- [ ] Verify the paper-entry boundary requires complete signal-window gap metadata: missing intervals equal confirmed zero-trade plus unverified counts, unverified gaps are zero, and elapsed intervals equal actual candles plus missing intervals. Accept only zero gaps or exactly one reconciled zero-trade interval; reject missing, mismatched or multiple-gap evidence. Invalid history must not tighten an open position's trailing stop, but a fresh executable bid must still trigger its protective exit.
 
 
 ### CoinSpot runtime subrequest and history-integrity checks

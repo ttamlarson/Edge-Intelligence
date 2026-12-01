@@ -1092,3 +1092,11 @@ Updated after local implementation and automated verification on `edge-productio
 - Worker bindings retain CoinSpot read-only key/secret only; paper-only is true and live trading false. No real orders, cancellations, withdrawals or transfers were submitted and no live-trading safety flags changed.
 
 - Review also found the Worker deployment path filter omitted early-reversal-shadow.js and early-reversal-walk-forward.js even though index.js imports them. Added both paths and a regression that compares all literal static/dynamic imports against the deployment filter, so future edits to either research module trigger a Worker deployment.
+
+## 2026-12-02 — Fail closed on inconsistent CoinSpot MTF signal-window gap evidence
+
+- Found a defence-in-depth gap at the paper-ledger boundary: it trusted signalWindowStatus plus the broad history-integrity flag, but did not independently reconcile the exact active-window missing, confirmed-zero-trade, unverified and elapsed-interval counts before accepting a candidate or advancing an open position's trailing-stop high-water mark.
+- The paper boundary now requires integer gap counts, zero unverified gaps, missingIntervals = confirmedZeroTradeIntervals + unverifiedGaps, no more than one confirmed zero-trade interval, elapsedIntervals = actualCandles + missingIntervals, and an exact status/count pairing. Only a contiguous window or exactly one independently reconciled zero-trade interval passes.
+- Added regression coverage proving a valid single zero-trade interval remains eligible while missing, malformed, mismatched, unverified and multiple-gap evidence fails closed. Updated runtime position/stop fixtures to carry the full gap-evidence contract.
+- Updated README and operator smoke checklist. No candle is fabricated; the 210-actual-four-hour-candle minimum, strategy thresholds, spread ceiling, fees, slippage, position sizing, stops, daily-loss cap, provider permissions, paper-only state and live-trading safety flags are unchanged.
+- Implementation and PR CI verification are pending in this run.

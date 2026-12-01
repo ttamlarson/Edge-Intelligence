@@ -133,12 +133,29 @@ function validMtfRiskEvidence(record, isOpenPosition = false, expectedEntryEquit
     withinPriceTolerance(trailingStop, expectedTrailingStop);
 }
 function hasValidatedFourHourHistory(history) {
+  const signalWindowCandles = history?.signalWindowFourHourCandles;
+  const missingIntervals = history?.signalWindowMissingIntervals;
+  const confirmedZeroTradeIntervals = history?.signalWindowConfirmedZeroTradeIntervals;
+  const unverifiedGaps = history?.signalWindowUnverifiedGaps;
+  const elapsedIntervals = history?.signalWindowElapsedIntervals;
+  const gapEvidenceValid =
+    Number.isSafeInteger(signalWindowCandles) && signalWindowCandles >= 210 &&
+    Number.isSafeInteger(missingIntervals) && missingIntervals >= 0 &&
+    Number.isSafeInteger(confirmedZeroTradeIntervals) && confirmedZeroTradeIntervals >= 0 &&
+    Number.isSafeInteger(unverifiedGaps) && unverifiedGaps === 0 &&
+    missingIntervals === confirmedZeroTradeIntervals + unverifiedGaps &&
+    confirmedZeroTradeIntervals <= 1 &&
+    Number.isSafeInteger(elapsedIntervals) &&
+    elapsedIntervals === signalWindowCandles + missingIntervals &&
+    ((missingIntervals === 0 && confirmedZeroTradeIntervals === 0 &&
+      history.signalWindowStatus === "READY_CONTIGUOUS") ||
+     (missingIntervals === 1 && confirmedZeroTradeIntervals === 1 &&
+      history.signalWindowStatus === "READY_WITH_CONFIRMED_ZERO_TRADE_GAP"));
   return history?.historyIntegrityStatus === "VALIDATED" &&
     Number.isSafeInteger(history.validatedFourHourCandles) && history.validatedFourHourCandles >= 210 &&
-    Number.isSafeInteger(history.signalWindowFourHourCandles) && history.signalWindowFourHourCandles >= 210 &&
     Number.isSafeInteger(history.indicatorFourHourCandles) && history.indicatorFourHourCandles >= 210 &&
     history.unverifiedFourHourDays === 0 &&
-    ["READY_CONTIGUOUS", "READY_WITH_CONFIRMED_ZERO_TRADE_GAP"].includes(history.signalWindowStatus);
+    gapEvidenceValid;
 }
 function hasValidatedMtfEntryHistory(market) {
   const history = market?.history;
