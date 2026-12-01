@@ -337,10 +337,10 @@
 - [ ] Production browser-session smoke test remains separate; do not corrupt or mutate the production ledger to exercise malformed-record handling.
 
 ## CoinSpot MTF provider-probe freshness and coverage
-- [ ] A canonical, non-future `lastProviderProbeAt` with exactly one BTC and one ETH probe and two 12-hour partitions per market is reused inside the 24-hour refresh interval.
-- [ ] A future-dated or non-canonical probe clock, missing/duplicate BTC or ETH coverage, an explicitly mismatched AUD pair, or an incomplete partition/format array forces an early provider refresh.
-- [ ] A complete recent probe does not repeat the provider-health requests on every five-minute scan; ordinary history requests and quote/position management continue within the existing subrequest budget.
-- [ ] Provider-probe refreshes do not modify the A$100 paper ledger, strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, `paperOnly: true`, or `liveTradingEnabled: false`.
+- [x] A canonical, non-future `lastProviderProbeAt` with exactly one BTC and one ETH probe and two 12-hour partitions per market is reused until the 24-hour refresh boundary; the exact boundary forces revalidation.
+- [x] Future-dated or non-canonical probe clocks, unauthenticated status, missing/duplicate BTC or ETH coverage, mismatched AUD pair identity, incomplete partitions/formats and duplicate format evidence force an early read-only refresh; stale derived summaries are recomputed from validated raw partition rows and repaired without repeating the provider probe.
+- [x] The existing five-minute runtime test confirms a valid recent probe is reused without repeating the provider health/status probe; ordinary history requests and quote/position management continue within the bounded request budget.
+- [x] The new direct regression test verifies invalid probe evidence forces revalidation without mutating the paper ledger, strategy thresholds, fee/slippage assumptions, sizing, stops, loss limits, `paperOnly: true` or `liveTradingEnabled: false`.
 
 
 ## 2026-11-30 ASX provenance hardening

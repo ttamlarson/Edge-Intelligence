@@ -2149,3 +2149,56 @@ test("scheduled strategy defers the CPU-heavy walk-forward while the read-only r
   assert.ok(research.markets.every(m=>m.shadowBacktestStatus==="INSUFFICIENT_HISTORY"));
  }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("CoinSpot MTF provider probe refreshes at 24 hours and fails closed on incomplete or mismatched evidence", () => {
+ const checkedAt = "2026-11-25T12:00:00.000Z";
+ const validState = () => ({
+  lastProviderProbeAt: checkedAt,
+  providerProbe: createValidatedCoinSpotProviderProbe(checkedAt, { BTC: 2, ETH: 2 })
+ });
+ const fresh = validState();
+ const expiry = Date.parse(checkedAt) + 24 * 60 * 60 * 1000;
+ assert.equal(__test.coinSpotMtfProviderProbeRequired(fresh, expiry - 1), false,
+  "a complete authenticated probe remains reusable until the 24-hour boundary");
+ assert.equal(__test.coinSpotMtfProviderProbeRequired(fresh, expiry), true,
+  "the exact 24-hour boundary requires provider revalidation");
+
+ const corruptions = [
+  state => {
+   state.lastProviderProbeAt = "2026-11-25T12:02:00.000Z";
+   state.providerProbe.checkedAt = state.lastProviderProbeAt;
+  },
+  state => {
+   state.lastProviderProbeAt = "2026-11-25T12:00:00Z";
+   state.providerProbe.checkedAt = state.lastProviderProbeAt;
+  },
+  state => { state.providerProbe.readOnlyStatus = "FAILED"; },
+  state => { state.providerProbe.markets = state.providerProbe.markets.filter(market => market.coin !== "ETH"); },
+  state => { state.providerProbe.markets.push(structuredClone(state.providerProbe.markets[0])); },
+  state => { state.providerProbe.markets.find(market => market.coin === "BTC").pair = "BTC/USDT"; },
+  state => { state.providerProbe.markets.find(market => market.coin === "BTC").readOnlyHistory.partitionHistory.pop(); },
+  state => {
+   const variants = state.providerProbe.markets.find(market => market.coin === "BTC")
+    .readOnlyHistory.partitionHistory[0].variants;
+   variants.splice(1, 1);
+  },
+  state => {
+   const partition = state.providerProbe.markets.find(market => market.coin === "BTC")
+    .readOnlyHistory.partitionHistory[0];
+   partition.variants.push(structuredClone(partition.variants[2]));
+  },
+ ];
+ for (const [index, corrupt] of corruptions.entries()) {
+  const invalid = validState();
+  corrupt(invalid);
+  assert.equal(__test.coinSpotMtfProviderProbeRequired(invalid, Date.parse(checkedAt) + 60_000), true,
+   "invalid provider-probe evidence case " + index + " must force a fresh read-only probe");
+ }
+
+ const staleDerivedSummary = validState();
+ staleDerivedSummary.providerProbe.markets.find(market => market.coin === "BTC")
+  .readOnlyHistory.partitionValidation.partitionTradeCount += 1;
+ assert.equal(__test.coinSpotMtfProviderProbeRequired(staleDerivedSummary, Date.parse(checkedAt) + 60_000), false,
+  "validated raw partition rows remain reusable while the derived summary is repaired at the next history checkpoint");
+});
