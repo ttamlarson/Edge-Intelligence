@@ -504,3 +504,11 @@
 - [x] Paper-entry eligibility still requires both the 50 bps spread ceiling and positive/minimum completed-candle volume; no threshold or cost model is relaxed.
 - [x] Failed-check diagnostics report the precise spread-only or volume-only blocker without duplicating the composite liquidity label.
 - [x] Regression covers spread-only failure, volume-only failure and the exact 50 bps accepted boundary.
+
+
+## 2026-12-01 granular MTF liquidity diagnostics UI
+
+- [x] The CoinSpot strategy panel renders spread and base-volume checks as separate pass/fail diagnostics.
+- [x] The composite liquidity label is hidden when granular spread/volume fields exist, avoiding duplicate failure messaging without changing the underlying combined entry gate.
+- [x] Legacy snapshots that contain only the composite liquidity field retain their existing display.
+- [x] Node regressions cover granular, legacy and invalid/empty check payloads.

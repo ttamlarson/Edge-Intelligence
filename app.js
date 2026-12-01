@@ -6,6 +6,7 @@ import { backtestRegimeAdaptiveBreakout } from "./regime-adaptive-breakout.js";
 import { backtestTrendFollowingIndicators } from "./trend-following-indicators.js";
 import { buildCryptoStrategyComparison } from "./crypto-strategy-comparison.js";
 import { parseBinanceKlineCsv, parseBinanceUsdtSymbols } from "./crypto-csv.js";
+import { formatCoinSpotMtfSignalChecks } from "./coinspot-mtf-ui.js";
 import { walkForwardAsxStrategy } from "./asx-walk-forward.js";
 const $ = id => document.getElementById(id);
 const STORE = "edge-intelligence-v1";
@@ -384,7 +385,7 @@ async function loadCoinSpotMtfStrategy(syncNow=false){
    const quote=m.quote;
    const signalLabel=s?.status==="BUY_CANDIDATE_PAPER_ONLY"?"PAPER ENTRY CANDIDATE":(!ready&&m.signalStatus==="WARMUP_REQUIRED"?"CONTIGUOUS HISTORY WARMING":String(m.signalStatus||"WAITING").replaceAll("_"," "));
    const details=quote?"Bid "+money(quote.bid,"AUD")+" · Ask "+money(quote.ask,"AUD")+" · Spread "+Number(quote.spreadBps||0).toFixed(1)+" bps":"Live quote withheld until validated history is warm";
-   const checks=s?Object.entries(s.checks||{}).map(([k,v])=>k+": "+(v?"PASS":"FAIL")).join(" · "):m.signalError||"Awaiting validated candles";
+   const checks=s?(formatCoinSpotMtfSignalChecks(s.checks)||m.signalError||"Awaiting validated candles"):m.signalError||"Awaiting validated candles";
    const latestGap=h.latestFourHourGap?" · latest 4h gap "+h.latestFourHourGap.previousAt+" → "+h.latestFourHourGap.nextAt:"";
    return '<article class="integration"><b>'+esc(m.pair)+'</b><small>'+esc(details)+'</small><small>Completed '+Number(h.dailyCandles||0)+' daily / '+Number(h.fourHourCandles||0)+' 4h · contiguous '+contiguousDaily+'/110 daily / '+contiguousFourHour+'/210 4h</small><small>4h gaps '+Number(h.fourHourGapCount||0)+esc(latestGap)+'</small><small>Trades collected '+Number(h.tradesFetched||0)+' · last history day '+esc(h.lastHistoryDate||"—")+'</small><em>'+esc(signalLabel)+'</em><small>'+esc(checks)+'</small><small>Execution: no orders · live trading disabled</small></article>';
   }).join("")||'<div class="empty">CoinSpot history is not available yet.</div>';
