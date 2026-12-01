@@ -14,7 +14,7 @@ const round2 = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const roundPrice = value => Number.isFinite(value) ? Math.round((value + Number.EPSILON) * 10000) / 10000 : value;
 const isCanonicalUtcTimestamp = value => {
   if (typeof value !== "string" ||
-      !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) return false;
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 };
