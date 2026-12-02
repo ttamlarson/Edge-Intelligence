@@ -105,13 +105,15 @@ function signalFor(strategy, history, current) {
 }
 function simulateFold(candles, start, end, strategy) {
   let cash = 100, position = null, peak = 100, maxDrawdownPct = 0;
-  let grossProfit = 0, grossLoss = 0;
+  let grossProfit = 0, grossLoss = 0, dailyLoss = 0, activeDay = "", dailyLossBlocks = 0;
   const trades = [];
   let signals = 0;
   const entryCostFactor = (1 + (SLIPPAGE_BPS + ASSUMED_SPREAD_BPS / 2) / 10000) * (1 + FEE_RATE);
   const exitProceedsFactor = (1 - (SLIPPAGE_BPS + ASSUMED_SPREAD_BPS / 2) / 10000) * (1 - FEE_RATE);
   for (let i = Math.max(200, start); i < end; i++) {
     const bar = candles[i];
+    const day = bar.timestamp.slice(0, 10);
+    if (day !== activeDay) { activeDay = day; dailyLoss = 0; }
     if (position) {
       let exit = null, reason = null;
       if (bar.low <= position.stop) {
@@ -128,13 +130,13 @@ function simulateFold(candles, start, end, strategy) {
         const proceeds = position.quantity * exit * exitProceedsFactor;
         const pnl = proceeds - position.cost;
         cash += proceeds;
-        if (pnl > 0) grossProfit += pnl; else grossLoss += -pnl;
+        if (pnl > 0) grossProfit += pnl; else { grossLoss += -pnl; dailyLoss += -pnl; }
         trades.push({ model: position.model, entryAt: position.entryAt, exitAt: bar.timestamp,
           entryPrice: round(position.entry), exitPrice: round(exit), netPnlAud: round(pnl), exitReason: reason });
         position = null;
       }
     }
-    if (!position && i + 1 < end) {
+    if (!position && i + 1 < end && dailyLoss < 3) {
       const setup = signalFor(strategy, candles.slice(0, i + 1), bar);
       if (setup) {
         signals++;
@@ -143,18 +145,19 @@ function simulateFold(candles, start, end, strategy) {
         const stopDistance = setup.stopAtr * indicators(candles.slice(0, i + 1)).volatility;
         const stop = entry - stopDistance;
         const target = setup.targetPrice ?? entry + setup.targetAtr * indicators(candles.slice(0, i + 1)).volatility;
-        const riskBudget = cash * RISK_PCT;
+        const riskBudget = Math.min(cash * RISK_PCT, Math.max(0, 3 - dailyLoss));
         const allocation = Math.min(cash * ALLOCATION_PCT, cash);
         const riskPerUnit = entryCostFactor * entry - stop * exitProceedsFactor;
         const quantity = Math.min(allocation / (entry * entryCostFactor), riskBudget / riskPerUnit);
         const cost = quantity * entry * entryCostFactor;
-        if (stop > 0 && target > entry && quantity > 0 && cost >= 10 && cost <= cash) {
+        if (stop > 0 && target > entry && riskBudget > 0 && quantity > 0 && cost >= 10 && cost <= cash) {
           cash -= cost;
           position = { model: setup.model, entryAt: next.timestamp, entryIndex: i + 1,
             entry, quantity, cost, stop, target, maxBars: setup.maxBars };
         }
       }
     }
+    if (!position && dailyLoss >= 3) dailyLossBlocks++;
     const marked = cash + (position ? (position.entryIndex > i ? position.cost : position.quantity * bar.close * exitProceedsFactor) : 0);
     peak = Math.max(peak, marked);
     if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - marked) / peak * 100);
@@ -165,7 +168,7 @@ function simulateFold(candles, start, end, strategy) {
     startAt: candles[Math.max(200, start)]?.timestamp ?? null,
     endAt: candles[end - 1]?.timestamp ?? null,
     evaluatedCandles: Math.max(0, end - Math.max(200, start)),
-    signals, completedTrades: trades.length, wins, losses: trades.length - wins,
+    signals, completedTrades: trades.length, wins, losses: trades.length - wins, dailyLossBlocks,
     winRatePct: trades.length ? round(wins / trades.length * 100) : null,
     netPnlAud: round(netPnlAud), endingEquityAud: round(100 + netPnlAud),
     returnPct: round(netPnlAud), profitFactor: grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(3)) : grossProfit > 0 ? null : 0,
@@ -225,7 +228,7 @@ export function researchCoinSpotMultiRegime({ candles, market = "BTC/AUD", now =
     costs: { feeRatePerSide: FEE_RATE, slippageBpsPerSide: SLIPPAGE_BPS,
       assumedSpreadBps: ASSUMED_SPREAD_BPS, spreadAndSlippageAppliedAtBothFills: true },
     risk: { startingCapitalAud: 100, riskBudgetPct: RISK_PCT * 100,
-      maxAllocationPct: ALLOCATION_PCT * 100, maxConcurrentPositionsPerVariant: 1 },
+      maxAllocationPct: ALLOCATION_PCT * 100, maxDailyLossAud: 3, maxConcurrentPositionsPerVariant: 1 },
     variants: results,
     overallAssessment: results.some(result => result.assessment === "CANDIDATE_FOR_SEPARATE_FORWARD_PAPER_VALIDATION")
       ? "REQUIRES_REVIEW_BEFORE_ANY_FORWARD_PAPER_ENABLEMENT" : "NO_VARIANT_PROVEN_PROFITABLE",
