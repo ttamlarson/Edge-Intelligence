@@ -1,6 +1,8 @@
 import { parseCoinSpotTimestamp } from "./coinspot-history.js";
 
 // CoinSpot public V2 market-data normalization. No credentials and no order execution.
+// Expanded AUD discovery universe; paper-ledger eligibility remains separately gated.
+export const COINSPOT_AUD_WATCHLIST = Object.freeze(["BTC","ETH","SOL","XRP","ADA","DOGE","LTC","XLM","TRX"]);
 // Accept only JSON numbers or explicit decimal strings; never rely on Number()
 // coercion for booleans, arrays, whitespace, hexadecimal text or other objects.
 const finite = value => {
@@ -30,7 +32,7 @@ export function isCoinSpotSpreadWithinLimit(spreadBps, maxSpreadBps = 50) {
 }
 export function normalizeCoinSpotMarket({coin,latest,trades,retrievedAt=new Date().toISOString()}={}) {
   const symbol=String(coin||"").toUpperCase();
-  if(!new Set(["BTC","ETH"]).has(symbol)) throw new TypeError("Unsupported CoinSpot AUD market.");
+  if(!COINSPOT_AUD_WATCHLIST.includes(symbol)) throw new TypeError("Unsupported CoinSpot AUD discovery market.");
   if(latest?.status!=="ok"||trades?.status!=="ok"||!latest.prices||!Array.isArray(trades.orders)) throw new Error("CoinSpot public market response is invalid.");
   const bid=finite(latest.prices.bid),ask=finite(latest.prices.ask),last=finite(latest.prices.last);
   if(![bid,ask,last].every(Number.isFinite)||bid<=0||ask<bid||last<=0) throw new Error("CoinSpot bid/ask/last values are invalid.");
