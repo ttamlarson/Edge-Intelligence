@@ -258,14 +258,42 @@ async function loadCoinSpotMarkets(){
  const button=$("cryptoRefreshBtn"),status=$("cryptoStatus"),container=$("cryptoMarketRows");
  if(!container||!status)return;
  if(button){button.disabled=true;button.textContent="Refreshing…"}
- status.textContent="Fetching live public CoinSpot quotes…";
- container.innerHTML='<div class="empty">Loading BTC/AUD and ETH/AUD…</div>';
+ status.textContent="Fetching the expanded read-only CoinSpot AUD discovery watchlist…";
+ container.innerHTML='<div class="empty">Loading nine AUD markets…</div>';
  try{
-  const data=await api("/api/crypto/coinspot/market?coins=BTC,ETH");
+  const data=await api("/api/crypto/coinspot/market");
   const markets=Array.isArray(data.markets)?data.markets:[];
   if(!markets.length)throw new Error("CoinSpot returned no supported markets.");
-  container.innerHTML=markets.map(m=>`<article class="integration"><b>${esc(m.pair)}</b><small>Bid ${esc(money(m.bid,"AUD"))} · Ask ${esc(money(m.ask,"AUD"))}</small><small>Last ${esc(money(m.last,"AUD"))} · Spread ${esc(m.spreadPct)}%</small><small>${Number(m.completedTradesCount)||0} recent completed trades in response</small><em>LIVE PUBLIC DATA · NOT A TRADE SIGNAL</em><button class="small-btn" data-paper-open="${esc(m.coin)}">Open paper position</button></article>`).join("");
-  status.textContent="Updated "+formatDateTime(data.retrievedAt,$("auTimezone")?.value)+" · "+markets.length+" AUD markets";
+  const rankings=Array.isArray(data.researchRanking)?data.researchRanking:[];
+  const rankByCoin=new Map(rankings.map(item=>[item.coin,item]));
+  const reasonText={
+   FRESH_QUOTE_TIGHT_SPREAD_AND_RECENT_TRADES:"Fresh quote, spread and recent-activity checks passed",
+   SPREAD_ABOVE_50_BPS:"Bid/ask spread is above 50 bps",
+   INSUFFICIENT_RECENT_TRADE_ACTIVITY:"Fewer than five trades in the recent sample",
+   STALE_OR_FUTURE_QUOTE:"Quote is stale or future-dated",
+   DUPLICATE_MARKET_SNAPSHOT:"Duplicate market snapshot",
+   MALFORMED_RECENT_TRADE_SAMPLE:"Recent trade sample failed validation",
+   INVALID_OR_UNVERIFIED_MARKET_SNAPSHOT:"Market snapshot failed validation"
+  };
+  const paperEligible=new Set(["BTC","ETH"]);
+  const rankedMarkets=markets.slice().sort((a,b)=>
+   (rankByCoin.get(a.coin)?.rank??Infinity)-(rankByCoin.get(b.coin)?.rank??Infinity));
+  container.innerHTML=rankedMarkets.map(m=>{
+   const research=rankByCoin.get(m.coin);
+   const watch=research?.status==="RESEARCH_WATCH";
+   const researchLabel=research
+    ?watch?"RESEARCH WATCH · #"+research.rank:"NOT QUALIFIED · "+(reasonText[research.reason]||research.reason||"Research checks unavailable")
+    :"RESEARCH RANKING UNAVAILABLE";
+   const sample=research
+    ?(Number(research.sampledTradeCount)||0)+" recent trades · "+money(Number(research.sampledTurnoverAud)||0,"AUD")+" sampled turnover · latest trade "+(research.latestSampleTradeAgeHours==null?"unavailable":esc(research.latestSampleTradeAgeHours)+"h ago")
+    :"No validated recent-trade sample summary";
+   const paperAction=paperEligible.has(m.coin)
+    ?'<button class="small-btn" data-paper-open="'+esc(m.coin)+'">Manual paper entry</button>'
+    :'<small>Discovery only · paper entries disabled for this market</small>';
+   return `<article class="integration"><b>${esc(m.pair)}</b><small>Bid ${esc(money(m.bid,"AUD"))} · Ask ${esc(money(m.ask,"AUD"))}</small><small>Last ${esc(money(m.last,"AUD"))} · Spread ${esc(m.spreadPct)}%</small><em>${watch?"RESEARCH WATCH · NOT A TRADE SIGNAL":"READ-ONLY DISCOVERY · NOT A TRADE SIGNAL"}</em><small>${esc(researchLabel)}</small><small>${esc(sample)}</small>${paperAction}</article>`;
+  }).join("");
+  const watchCount=rankings.filter(item=>item.status==="RESEARCH_WATCH").length;
+  status.textContent="Updated "+formatDateTime(data.retrievedAt,$("auTimezone")?.value)+" · "+markets.length+" AUD markets · "+watchCount+" research watches · shortlist only, not a trade signal";
   document.querySelectorAll("[data-paper-open]").forEach(b=>b.onclick=()=>openCoinSpotPaper(b.dataset.paperOpen));
   await loadCoinSpotPaper();
  }catch(error){
