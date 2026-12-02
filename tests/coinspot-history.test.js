@@ -328,3 +328,38 @@ test("derives OHLC open and close from trade timestamps rather than input order"
  assert.equal(bar.quoteVolumeAud,308);
  assert.equal(bar.tradeCount,3);
 });
+
+test("valid empty BTC/ETH current-day responses create no synthetic candles and preserve prior history", () => {
+ const emptyPayload = { status: "ok", buyorders: [], sellorders: [] };
+ const previousDaily = {
+  timestamp: "2026-12-01T00:00:00.000Z",
+  open: 90000, high: 90500, low: 89500, close: 90200,
+  volume: 0.01, quoteVolumeAud: 902, tradeCount: 1
+ };
+ const previousFourHour = {
+  timestamp: "2026-12-01T20:00:00.000Z",
+  open: 90200, high: 90400, low: 90000, close: 90100,
+  volume: 0.005, quoteVolumeAud: 450.5, tradeCount: 1
+ };
+
+ for (const coin of ["BTC", "ETH"]) {
+  const trades = normalizeCoinSpotCompletedOrders({ coin, payload: emptyPayload });
+  assert.deepEqual(trades, [], coin + " empty completed-order response must remain an empty trade set");
+
+  const fourHour = aggregateCoinSpotTrades(trades, 4 * 60 * 60 * 1000);
+  const daily = aggregateCoinSpotTrades(trades, 24 * 60 * 60 * 1000);
+  assert.deepEqual(fourHour, [], coin + " must not receive a fabricated four-hour candle");
+  assert.deepEqual(daily, [], coin + " must not receive a fabricated daily candle");
+
+  assert.deepEqual(
+   mergeCoinSpotCandles([previousFourHour], fourHour, COINSPOT_FOUR_HOUR_HISTORY_LIMIT),
+   [previousFourHour],
+   coin + " prior four-hour history must remain unchanged"
+  );
+  assert.deepEqual(
+   mergeCoinSpotCandles([previousDaily], daily, 127),
+   [previousDaily],
+   coin + " prior daily history must remain unchanged"
+  );
+ }
+});
