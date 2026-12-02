@@ -671,3 +671,18 @@ test("CoinSpot MTF AI review is limited to deterministic candidates and cannot c
   assert.equal(blocked.markets[0].signal.status, "AI_REVIEW_BLOCKED");
   assert.equal(blocked.gates.BTC, "AI_BLOCKED");
 });
+
+test("health reports the deployed CoinSpot MTF five-minute slots and reserved hourly Binance slot", async () => {
+  const response = await worker.fetch(
+    new Request("https://api.example.au/api/health"),
+    baseEnv(),
+    access("health-schedule-user")
+  );
+  assert.equal(response.status, 200);
+  const health = await response.json();
+  assert.match(health.scanner, /5-minute cron configured/);
+  assert.match(health.scanner, /CoinSpot BTC\/AUD and ETH\/AUD MTF paper scans run at UTC :05, :10, :15, :20, :25, :30, :35, :40, :45, :50 and :55/);
+  assert.match(health.scanner, /UTC :00 is reserved for the hourly Binance paper scan/);
+  assert.equal(health.realMoneyTrading, false);
+});
+
