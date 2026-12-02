@@ -51,6 +51,58 @@ test("ASX walk-forward uses chronological prior history and next-session open en
   assert.match(result.disclaimer, /not a trained predictive model/i);
 });
 
+test("ASX walk-forward includes pre-target lows in adverse drawdown but excludes lows after a target gap at open", () => {
+  const noFees = { commissionRate: 0, minimumCommissionAud: 0, gstRate: 0, slippageBps: 0 };
+  const runTargetExit = gapAtOpen => {
+    const bars = makeBars();
+    const testStart = Math.floor(bars.length * 0.6);
+    const signalIndex = testStart - 1;
+    const signalBar = bars[signalIndex];
+    const candidate = evaluateAsxSwingSetup({
+      symbol: "BHP", bars: bars.slice(0, signalIndex + 1),
+      source: "Synthetic test fixture only", currency: "AUD",
+      observedAt: signalBar.timestamp, equityAud: 5000, cashAud: 5000,
+      openPositions: 0, now: Date.parse(signalBar.timestamp) + 10 * 60 * 60 * 1000,
+      costs: noFees
+    });
+    assert.equal(candidate.status, "PAPER_CANDIDATE");
+    const entryPrice = bars[testStart].open;
+    assert.ok(entryPrice > candidate.stopPrice && entryPrice < candidate.targetPrice);
+    const targetBarIndex = testStart + 1;
+    const preTargetLow = (entryPrice + candidate.stopPrice) / 2;
+    bars[targetBarIndex] = {
+      timestamp: bars[targetBarIndex].timestamp,
+      open: gapAtOpen ? candidate.targetPrice + 0.05 : entryPrice,
+      high: candidate.targetPrice + 0.1,
+      low: preTargetLow,
+      close: entryPrice
+    };
+    const firstFoldEnd = testStart + Math.floor((bars.length - testStart) / 3);
+    for (let index = targetBarIndex + 1; index < firstFoldEnd; index++) {
+      bars[index] = {
+        timestamp: bars[index].timestamp,
+        open: entryPrice, high: entryPrice + 0.01,
+        low: entryPrice - 0.01, close: entryPrice
+      };
+    }
+    const result = walkForwardAsxStrategy({
+      symbol: "BHP", bars, source: "Synthetic test fixture only",
+      startingCapitalAud: 5000, costs: noFees
+    });
+    const fold = result.folds[0];
+    assert.equal(fold.trades.length, 1, "fixture should isolate the target exit");
+    assert.equal(fold.trades[0].exitReason, "TARGET");
+    return fold;
+  };
+
+  const intradayTarget = runTargetExit(false);
+  const targetAtOpen = runTargetExit(true);
+  assert.ok(intradayTarget.maxAdverseDrawdownPct > intradayTarget.maxDrawdownPct,
+    "an intraday target must retain the possible pre-target low in adverse drawdown");
+  assert.ok(intradayTarget.maxAdverseDrawdownPct > targetAtOpen.maxAdverseDrawdownPct,
+    "a target filled at the open must not count later intraday lows after the position is closed");
+});
+
 test("ASX walk-forward rejects invalid, unordered, non-AUD and insufficient history", () => {
   const bars = makeBars();
   assert.throws(() => walkForwardAsxStrategy({ symbol: "BHP", bars: bars.slice(0, 100), source: "fixture" }), /150|51 prior bars/i);
