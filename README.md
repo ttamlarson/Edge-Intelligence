@@ -217,10 +217,10 @@ On first run after this integrity migration, legacy history state whose last bat
 The daily diagnostic probe compares three sub-day timestamp representations—numeric Unix seconds, stringified Unix seconds and Unix milliseconds—for both 12-hour windows. These are diagnostics only: a format is not adopted for backfill until it returns valid trades inside the exact requested UTC window. The backfill remains paper-only and fails closed on empty or out-of-range partitions.
 
 
-When a numeric epoch partition is empty, the backfill now tries stringified epoch seconds and millisecond epoch values in sequence. It adopts the first non-empty representation only when every normalized trade falls inside the requested UTC window; errors or out-of-range data fail closed.
+The provider probe records numeric Unix-seconds, stringified Unix-seconds and epoch-ms variants for both half-day windows. Only the epoch-ms variant is eligible for backfill, and only after its raw counts reconcile to the non-empty full-day response with zero out-of-range trades; non-empty responses from other variants are diagnostic evidence, not execution fallbacks.
 
 
-Production validation on 2026-11-25 confirmed Unix milliseconds return correctly time-bounded sub-day CoinSpot records, while seconds-based formats returned empty arrays. Sub-day history now uses milliseconds first, retaining seconds-based fallbacks only when the millisecond response is empty.
+Production validation on 2026-11-25 confirmed Unix milliseconds return correctly time-bounded sub-day CoinSpot records, while seconds-based formats returned empty arrays. Sub-day history uses epoch-ms only after the authenticated probe validates the partition format; seconds-based variants remain diagnostic and are never used to force history progress.
 
 For a whole UTC day, if the date and Unix-seconds filters both return empty arrays, the history adapter splits the day into two Unix-millisecond 12-hour partitions. It accepts that fallback only when the authenticated provider probe has reconciled both epoch-ms partitions against a non-empty full-day response with zero out-of-range trades. If the probe is all-empty, mismatched or unverified, the day remains pending and no cursor, candle or signal is advanced. The two partition windows and their epoch-ms format are checkpointed across scans; epoch-ms is never used as an unverified full-day query.
 
