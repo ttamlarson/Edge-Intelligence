@@ -9,15 +9,18 @@ function appendRow(rows, strategy, timeframe, sample, assessment, minimumOutOfSa
   const netPnlQuote = finite(sample.netPnlQuote);
   const profitFactor = finite(sample.profitFactor);
   const maxDrawdownPct = finite(sample.maxDrawdownPct);
+  const maxAdverseDrawdownPct = finite(sample.maxAdverseDrawdownPct);
   const winRatePct = finite(sample.winRatePct);
   const returnPct = finite(sample.returnPct);
   const commonScreen = trades < minimumOutOfSampleTrades
     ? "INSUFFICIENT_OUT_OF_SAMPLE_TRADES"
     : netPnlQuote === null || profitFactor === null || maxDrawdownPct === null
       ? "INCOMPLETE_OUT_OF_SAMPLE_METRICS"
-      : netPnlQuote > 0 && profitFactor > minimumProfitFactor && maxDrawdownPct < maximumDrawdownPct
-        ? "MEETS_COMMON_RESEARCH_SCREEN"
-        : "DOES_NOT_MEET_COMMON_RESEARCH_SCREEN";
+      : maxAdverseDrawdownPct === null
+        ? "INCOMPLETE_ADVERSE_DRAWDOWN"
+        : netPnlQuote > 0 && profitFactor > minimumProfitFactor && maxAdverseDrawdownPct < maximumDrawdownPct
+          ? "MEETS_COMMON_RESEARCH_SCREEN"
+          : "DOES_NOT_MEET_COMMON_RESEARCH_SCREEN";
   rows.push({
     strategy,
     timeframe,
@@ -27,6 +30,8 @@ function appendRow(rows, strategy, timeframe, sample, assessment, minimumOutOfSa
     winRatePct,
     profitFactor,
     maxDrawdownPct,
+    maxAdverseDrawdownPct,
+    drawdownMetric: maxAdverseDrawdownPct === null ? "CLOSE_TO_CLOSE_ONLY" : "CONSERVATIVE_INTRABAR_ADVERSE",
     window: {
       from: typeof sample.dateRange?.from === "string" ? sample.dateRange.from : null,
       to: typeof sample.dateRange?.to === "string" ? sample.dateRange.to : null
@@ -74,7 +79,7 @@ export function buildCryptoStrategyComparison({
     commonScreenThresholds: {
       minimumProfitFactor,
       maximumDrawdownPct,
-      rule: "At least the minimum trade count, positive net P&L, profit factor above the threshold and drawdown below the threshold."
+      rule: "At least the minimum trade count, positive net P&L, profit factor above the threshold and conservative intrabar adverse drawdown below the threshold; close-to-close drawdown is reported separately."
     },
     meetsCommonResearchScreenCount: strategies.filter(row => row.commonScreen === "MEETS_COMMON_RESEARCH_SCREEN").length,
     strategies,
