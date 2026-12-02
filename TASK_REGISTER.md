@@ -1118,3 +1118,11 @@ Updated after local implementation and automated verification on `edge-productio
 | Regression coverage | Added | Tests cover recovery after one malformed response, strictly increasing authenticated nonces, bounded failure after a second malformed response, and fail-closed public quote handling. No market entry, risk, cost or live-trading controls were changed. |
 | Production rollout | Pending CI and deployment | Merge only after CI passes. Verify the deployed Worker retries transient malformed responses and continues to reject invalid/authentication responses. |
 | Paper-trading safety | Preserved | The retry paths are read-only GET or allowlisted CoinSpot Read Only endpoints. No order, cancellation, withdrawal or transfer route, credential, or live-trading safety flag was added or changed. |
+
+
+## 2026-12-02 — CoinSpot full-day empty-filter integrity
+
+- Added a full-day Unix-millisecond fallback after CoinSpot date and Unix-second filters return empty arrays. The fallback is adopted only when the authenticated provider probe reconciles the full-day result against both epoch-ms 12-hour partitions.
+- A full-day response that remains empty without a validated epoch-ms probe now stays pending; the historical cursor and candles are not advanced. Whole-day epoch-ms format state is validated and resumable across KV checkpoints.
+- Added production-path regressions for the three-scan date → epoch → epoch-ms resume sequence and for all-empty/unverified provider evidence. No synthetic candles, strategy threshold changes, fee/slippage changes, position-sizing changes, stop/loss-limit changes or live-trading safety changes.
+- CI, merge, deployment and first post-deployment runtime verification: pending.
