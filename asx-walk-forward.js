@@ -281,11 +281,16 @@ function simulateFold({ bars, symbol, source, startIndex, endIndex, startingCapi
 
         // For a stop touched intraday, assume the day's high preceded the
         // stop before measuring the adverse path. A gap-through stop exits at
-        // the open; a target exit is capped at the target fill.
+        // the open. For an intraday target, assume the day's low came first;
+        // when the target is already crossed at the open, later lows occur
+        // after the simulated exit and must not be attributed to the position.
+        const targetReachedAtOpen = !stopHit && bar.open >= sizing.targetPrice;
         const adversePeakPrice = stopHit
           ? gapBelowStop ? exitPrice : bar.high
           : sizing.targetPrice;
-        const adverseTroughPrice = stopHit ? exitPrice : sizing.targetPrice;
+        const adverseTroughPrice = stopHit
+          ? exitPrice
+          : targetReachedAtOpen ? sizing.targetPrice : Math.min(bar.low, sizing.targetPrice);
         const adverseHighValue = sizing.shares * adversePeakPrice;
         const adverseLowValue = sizing.shares * adverseTroughPrice;
         const adverseHighCost = estimateAsxSideCost(adverseHighValue, costs);
