@@ -821,7 +821,7 @@ function validateCoinSpotHistoryProgress(progress, targetDate, startMs, endMs) {
         Number.isSafeInteger(window?.endMs) &&
         window.endMs - window.startMs === 86400000 &&
         window.startMs % 86400000 === 0;
-      const allowedFormats = wholeUtcDay ? ["date", "epoch", "epoch-ms"] : ["epoch-ms"];
+      const allowedFormats = wholeUtcDay ? ["date", "epoch"] : ["epoch-ms"];
       if (!Number.isSafeInteger(window?.startMs) || !Number.isSafeInteger(window?.endMs) ||
           window.startMs < startMs || window.endMs > endMs || window.endMs <= window.startMs ||
           window.startMs !== expectedWindowStart ||
@@ -965,11 +965,11 @@ async function fetchCoinSpotHistoryProgress(env, coin, progress, maxRequests = C
     const duration = window.endMs - window.startMs;
     const wholeUtcDay = duration === 86400000 && window.startMs % 86400000 === 0;
     const format = window.format || (wholeUtcDay ? "date" : "epoch-ms");
-    if (format === "epoch-ms" && !allowEpochMsSubday) {
-      throw new HttpError(503, "COINSPOT_SUBDAY_EPOCH_MS_UNVERIFIED: " + coin +
-        "/AUD epoch-millisecond history is blocked until both provider-probe partitions validate the format.");
+    if (wholeUtcDay && format === "epoch-ms") {
+      throw new HttpError(503, "COINSPOT_HISTORY_FORMAT_UNVERIFIED: " + coin +
+        "/AUD whole-day epoch-ms windows are not accepted; the UTC day must be reconciled through validated 12-hour partitions.");
     }
-    if (!wholeUtcDay && format !== "epoch-ms") {
+    if (!wholeUtcDay && (format !== "epoch-ms" || !allowEpochMsSubday)) {
       throw new HttpError(503, "COINSPOT_SUBDAY_EPOCH_MS_UNVERIFIED: " + coin +
         "/AUD sub-day history is blocked until both provider-probe partitions validate epoch-millisecond filters.");
     }
@@ -978,9 +978,9 @@ async function fetchCoinSpotHistoryProgress(env, coin, progress, maxRequests = C
     let count = payload.buyorders.length + payload.sellorders.length;
 
     // A full-day empty result is ambiguous: unsupported date/seconds filters
-    // can also return HTTP 200 with empty arrays. Try the validated epoch-ms
-    // range before accepting a zero-trade day, and never advance on unverified
-    // empty evidence.
+    // can also return HTTP 200 with empty arrays. Only fall back to two
+    // provider-validated epoch-ms half-day windows; never trust a separate
+    // full-day epoch-ms response that may have its own result cap.
     if (wholeUtcDay && format === "date" && count === 0) {
       progress.emptyPrimaryResponses++;
       if (budget.calls >= maxRequests) {
@@ -1001,35 +1001,16 @@ async function fetchCoinSpotHistoryProgress(env, coin, progress, maxRequests = C
     if (wholeUtcDay && count === 0 && (format === "epoch" || window.format === "epoch")) {
       if (!allowEpochMsSubday) {
         throw new HttpError(503, "COINSPOT_HISTORY_EMPTY_UNVERIFIED: " + coin +
-          "/AUD full-day date and seconds-epoch filters returned empty; a validated epoch-ms provider probe is required before the UTC date can advance.");
+          "/AUD full-day date and seconds-epoch filters returned empty; the authenticated provider probe has not validated epoch-ms partitions against a non-empty full-day response.");
       }
-      if (budget.calls >= maxRequests) {
-        window.format = "epoch-ms";
-        break;
+      const midpoint = window.startMs + 12 * 60 * 60 * 1000;
+      if (midpoint <= window.startMs || midpoint >= window.endMs) {
+        throw new HttpError(502, "CoinSpot empty full-day history window could not be safely split into 12-hour partitions.");
       }
-      const fallback = await request(window, "epoch-ms");
-      if (!fallback) {
-        window.format = "epoch-ms";
-        break;
-      }
-      payload = fallback;
-      count = fallback.buyorders.length + fallback.sellorders.length;
-      if (count > 0) progress.dateFormatFallbackHits++;
-      else {
-        progress.emptyHistoryWindows++;
-        progress.processedThroughMs = window.endMs;
-        progress.windows.shift();
-        continue;
-      }
-    }
-
-    if (wholeUtcDay && format === "epoch-ms" && count === 0) {
-      // This persisted format is only reachable after the same authenticated
-      // provider probe validated epoch-ms partitions. A zero response is then
-      // a validated empty UTC day, not a reason to invent a candle.
-      progress.emptyHistoryWindows++;
-      progress.processedThroughMs = window.endMs;
-      progress.windows.shift();
+      progress.windows.splice(0, 1,
+        { startMs: window.startMs, endMs: midpoint, format: "epoch-ms" },
+        { startMs: midpoint, endMs: window.endMs, format: "epoch-ms" }
+      );
       continue;
     }
 
@@ -1092,7 +1073,7 @@ async function probeCoinSpotHistory(env, coin, clock) {
   const date = utcDate(clock);
   const startMs = Date.parse(date + "T00:00:00.000Z");
   const endMs = startMs + 86400000;
-  const formats = ["date", "epoch", "epoch-ms"];
+  const formats = ["date", "epoch"];
   let payload = null;
   let usedFormat = null;
   for (const format of formats) {
@@ -1378,7 +1359,7 @@ async function syncCoinSpotMtfHistoryUnlocked(env,now=new Date(),options={}) {
   const requestedBudgetPerMarket = Number.isSafeInteger(options?.maxRequestsPerMarket)
     ? Math.max(0, Math.min(COINSPOT_HISTORY_REQUEST_BUDGET_PER_MARKET_PER_SYNC, options.maxRequestsPerMarket))
     : COINSPOT_HISTORY_REQUEST_BUDGET_PER_MARKET_PER_SYNC;
-  // A probe can consume up to 21 provider requests. Keep paper-runner history
+  // A probe can consume up to 19 provider requests. Keep paper-runner history
   // work to one request per market on that invocation so quotes and protective
   // position management retain Worker subrequest headroom.
   const requestBudgetPerMarket = options?.paperRunner && providerProbePerformed
