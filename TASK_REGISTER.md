@@ -1125,4 +1125,5 @@ Updated after local implementation and automated verification on `edge-productio
 - Added a full-day Unix-millisecond fallback after CoinSpot date and Unix-second filters return empty arrays. The fallback is adopted only when the authenticated provider probe reconciles the full-day result against both epoch-ms 12-hour partitions.
 - A full-day response that remains empty without a validated epoch-ms probe now stays pending; the historical cursor and candles are not advanced. Whole-day epoch-ms format state is validated and resumable across KV checkpoints.
 - Added production-path regressions for the three-scan date → epoch → epoch-ms resume sequence and for all-empty/unverified provider evidence. No synthetic candles, strategy threshold changes, fee/slippage changes, position-sizing changes, stop/loss-limit changes or live-trading safety changes.
+- Existing backfill, provider-probe and subrequest-budget fixtures now supply reconciled non-empty probe evidence before treating a historical empty day as complete; the all-empty/unverified regression remains explicitly fail-closed.
 - CI, merge, deployment and first post-deployment runtime verification: pending.
