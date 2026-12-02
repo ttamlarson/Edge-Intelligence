@@ -42,3 +42,19 @@ test("CoinSpot MTF UI safely handles absent or invalid check objects", () => {
   assert.equal(formatCoinSpotMtfSignalChecks([]), "");
   assert.equal(formatCoinSpotMtfSignalChecks({}), "");
 });
+
+
+test("CoinSpot discovery UI loads the expanded read-only watchlist and keeps manual paper entries BTC/ETH-only", async () => {
+  const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function loadCoinSpotMarkets");
+  const end = app.indexOf("async function loadCoinSpotMtfPaper", start);
+  assert.notEqual(start, -1, "CoinSpot market discovery loader must exist");
+  assert.ok(end > start, "CoinSpot MTF paper loader must follow market discovery");
+  const loader = app.slice(start, end);
+  assert.match(loader, /api\("\/api\/crypto\/coinspot\/market"\)/);
+  assert.doesNotMatch(loader, /coins=BTC,ETH/, "the UI must use the expanded API default watchlist");
+  assert.match(loader, /researchRanking/, "the UI must display the read-only research ranking");
+  assert.match(loader, /sampledTurnoverAud/, "sample turnover must be labelled from the returned sample");
+  assert.match(loader, /new Set\(\["BTC","ETH"\]\)/, "manual paper actions must remain limited to BTC and ETH");
+  assert.match(loader, /Discovery only · paper entries disabled for this market/);
+});
