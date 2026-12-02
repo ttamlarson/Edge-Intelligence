@@ -19,6 +19,7 @@ on:
       - "autonomous-engine.js"
       - "crypto-engine.js"
       - "coinspot.js"
+      - "coinspot-market-research.js"
       - "coinspot-history.js"
       - "coinspot-mtf-paper.js"
       - "coinspot-mtf-performance.js"
