@@ -73,3 +73,14 @@ test("CoinSpot public recent trades require unambiguous valid ISO-8601 instants"
  assert.equal(x.completedTradesCount,1);
  assert.equal(x.completedTrades[0].timestamp,"2026-11-18T00:00:00.000Z");
 });
+
+test("expanded CoinSpot AUD discovery watchlist supports additional liquid markets without changing paper-ledger eligibility",async()=>{
+ const {COINSPOT_AUD_WATCHLIST}=await import("../coinspot.js");
+ assert.deepEqual(COINSPOT_AUD_WATCHLIST,["BTC","ETH","SOL","XRP","ADA","DOGE","LTC","XLM","TRX"]);
+ for(const coin of COINSPOT_AUD_WATCHLIST){
+  const normalized=normalizeCoinSpotMarket({coin,latest:{status:"ok",prices:{bid:99,ask:100,last:99.5}},trades:{status:"ok",orders:[{market:coin+"/AUD",solddate:"2026-11-18T00:00:00.000Z",rate:99.5,amount:1,total:99.5}]}});
+  assert.equal(normalized.pair,coin+"/AUD");
+  assert.equal(normalized.completedTradesCount,1);
+ }
+ assert.throws(()=>normalizeCoinSpotMarket({coin:"NOTREAL",latest,trades}));
+});
