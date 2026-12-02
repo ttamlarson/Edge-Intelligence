@@ -158,13 +158,15 @@ function renderCryptoBacktest(label, imported) {
     ["BENCHMARK COVERAGE",benchmarkCoverageLabel,"Comparison requires every fold"],
     ["MEAN FOLD RETURN",wfPct(wfSummary.meanFoldReturnPct),"Each fold resets virtual capital"],
     ["BUY/HOLD REFERENCE",wfPct(wfSummary.meanBenchmarkReturnPct),"Separate 50% allocation"],
-    ["MEAN DRAWDOWN",wfPct(wfSummary.meanFoldMaxDrawdownPct),"Net liquidation mark"],
-    ["WORST FOLD DRAWDOWN",wfPct(wfSummary.maxFoldMaxDrawdownPct),"Conservative fold-level gate"],
+    ["MEAN CLOSE-TO-CLOSE DD",wfPct(wfSummary.meanFoldMaxDrawdownPct),"Hourly liquidation marks"],
+    ["MEAN ADVERSE DD",wfPct(wfSummary.meanFoldMaxAdverseDrawdownPct),"Conservative intrabar path"],
+    ["WORST FOLD CLOSE DD",wfPct(wfSummary.maxFoldMaxDrawdownPct),"Close-to-close"],
+    ["WORST FOLD ADVERSE DD",wfPct(wfSummary.maxFoldMaxAdverseDrawdownPct),"Conservative fold-level gate"],
     ["POSITIVE FOLDS",(wfSummary.positiveReturnFolds??0)+"/"+(wfSummary.minimumPositiveReturnFolds??0),"Minimum required to advance"],
     ["PROFIT FACTOR",wfSummary.pooledProfitFactor??"Unavailable","After modelled costs"],
     ["ASSESSMENT",wfSummary.assessment||"UNKNOWN","Research only · no live orders"]
    ].map(c=>'<article class="metric-card"><span>'+esc(c[0])+'</span><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></article>').join("")+'</div>'+
-   (wf.folds||[]).map(fold=>'<p class="market-meta">Fold '+fold.fold+': '+fold.trades+' trades · capital '+(fold.startingCapitalQuote??"—")+' '+esc(wf.quoteCurrency||"quote")+' · return '+wfPct(fold.returnPct)+' · buy/hold '+wfPct(fold.benchmark?.returnPct)+' · drawdown '+wfPct(fold.maxDrawdownPct)+'</p>').join("")+
+   (wf.folds||[]).map(fold=>'<p class="market-meta">Fold '+fold.fold+': '+fold.trades+' trades · capital '+(fold.startingCapitalQuote??"—")+' '+esc(wf.quoteCurrency||"quote")+' · return '+wfPct(fold.returnPct)+' · buy/hold '+wfPct(fold.benchmark?.returnPct)+' · close DD '+wfPct(fold.maxDrawdownPct)+' · adverse DD '+wfPct(fold.maxAdverseDrawdownPct)+'</p>').join("")+
    '<p class="muted tiny">Chronological expanding-history validation; fixed parameters, no fitting. Source: '+esc(wf.source||m.source||"User supplied")+' · '+esc(wf.data?.firstBarAt||"")+' → '+esc(wf.data?.lastBarAt||"")+'. Source and data-use rights are not independently verified. Small samples are not evidence of profitability.</p><button class="secondary-btn" type="button" data-crypto-ai-review="'+esc(m.symbol)+'">Run AI research review</button><div class="market-meta" id="cryptoAiReview-'+esc(m.symbol)+'"></div></div>';
  const skipLabels={positionOpen:"Position already open",dailyLossLimit:"Daily loss limit",trendFilter:"Trend filter",rsiFilter:"RSI filter",volatilityFilter:"ATR / volatility filter",insufficientCapitalOrRisk:"Capital or risk sizing"};
  const skipRows=Object.entries(o.skipped||{}).map(([key,value])=>`<tr><td>${esc(skipLabels[key]||key)}</td><td>${value}</td></tr>`).join("");
