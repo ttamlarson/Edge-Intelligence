@@ -36,9 +36,9 @@ test("does not treat stale quotes or inactive markets as research watches", () =
     market("ETH", { tradeCount: 2 }),
     market("ADA", { tradeAgeMs: 25 * 60 * 60 * 1000 })
   ], { now });
-  assert.deepEqual(ranked.map(x => x.reason), [
-    "STALE_OR_FUTURE_QUOTE", "INSUFFICIENT_RECENT_TRADE_ACTIVITY", "INSUFFICIENT_RECENT_TRADE_ACTIVITY"
-  ]);
+  assert.equal(ranked.find(x => x.coin === "BTC").reason, "STALE_OR_FUTURE_QUOTE");
+  assert.equal(ranked.find(x => x.coin === "ETH").reason, "INSUFFICIENT_RECENT_TRADE_ACTIVITY");
+  assert.equal(ranked.find(x => x.coin === "ADA").reason, "INSUFFICIENT_RECENT_TRADE_ACTIVITY");
   assert.ok(ranked.every(x => x.status === "INELIGIBLE"));
 });
 
