@@ -4,6 +4,7 @@ import { fetchDataCedarBars, normalizeDataCedarSymbols } from "./datacedar.js";
 import { readAsxAutopilot, runAsxAutopilot } from "./asx-autopilot.js";
 import { reviewCryptoWalkForward } from "./crypto-ai-advisor.js";
 import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps, isCoinSpotSpreadWithinLimit, COINSPOT_AUD_WATCHLIST } from "./coinspot.js";
+import { rankCoinSpotDiscoveryMarkets } from "./coinspot-market-research.js";
 import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_INTERVALS, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches, sortCoinSpotTradesPreservingMultiplicity } from "./coinspot-history.js";
 import { evaluateEdgeBreakoutSignal, latestContiguousCandleRun } from "./edge-mtf-breakout-strategy.js";
 import { evaluateEarlyReversalShadow } from "./early-reversal-shadow.js";
@@ -2885,7 +2886,9 @@ async function handle(request, env, ctx) {
       try { return normalizeCoinSpotMarket({coin,latest,trades,retrievedAt:isoNow()}); }
       catch { throw new HttpError(502, "CoinSpot returned invalid public market data."); }
     }));
-    return reply({provider:"CoinSpot",universe:"EXPANDED_AUD_DISCOVERY_V1",watchlist:requested,markets,retrievedAt:isoNow(),strategyStatus:"DISCOVERY_ONLY_WAITING_FOR_VALIDATED_HISTORICAL_CANDLES",disclaimer:"CoinSpot public API provides current bid/ask/last prices and recent completed trades here, not a documented hourly OHLC candle feed. EDGE will not manufacture candles or generate trade signals from incomplete data."});
+    const retrievedAt=isoNow();
+    const researchRanking=rankCoinSpotDiscoveryMarkets(markets,{now:retrievedAt});
+    return reply({provider:"CoinSpot",universe:"EXPANDED_AUD_DISCOVERY_V1",watchlist:requested,markets,researchRanking,researchStatus:"READ_ONLY_MARKET_QUALITY_SHORTLIST_NOT_A_TRADE_SIGNAL",retrievedAt,strategyStatus:"DISCOVERY_ONLY_WAITING_FOR_VALIDATED_HISTORICAL_CANDLES",disclaimer:"Ranking uses quote freshness, bid/ask spread and the returned recent-trade sample only. Sample turnover is not 24-hour volume, a profitability estimate or an execution guarantee. This endpoint does not create OHLC candles or trade signals."});
   }
   if (requestUrl.pathname === "/api/crypto/coinspot/readonly/status" && request.method === "GET") {
     requireCoinSpotOperator(principal, env);
