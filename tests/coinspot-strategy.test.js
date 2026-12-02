@@ -171,6 +171,60 @@ test("crypto walk-forward measures conservative intrabar adverse drawdown on tar
   "a target crossed at the open must exclude later lows after the simulated exit");
 });
 
+test("crypto walk-forward measures conservative intrabar adverse drawdown on target exits", () => {
+ const now=Date.parse("2026-11-25T08:00:00.000Z");
+ const baseline=walkForwardCoinSpotTrend({
+  candles,market:"BTCUSDT",source:"Synthetic test fixture only",now
+ });
+ const firstFold=baseline.folds[0];
+ const firstFoldEnd=firstFold.priorHistoryBars+firstFold.testBars;
+ const trade=firstFold.tradesDetail.find(item=>{
+  const entryIndex=candles.findIndex(bar=>bar.timestamp===item.entryAt);
+  const exitIndex=candles.findIndex(bar=>bar.timestamp===item.exitAt);
+  return entryIndex>=0 && exitIndex>entryIndex && entryIndex+1<firstFoldEnd;
+ });
+ assert.ok(trade,"first fold should contain a position held beyond its entry candle");
+ const entryIndex=candles.findIndex(bar=>bar.timestamp===trade.entryAt);
+ const targetIndex=entryIndex+1;
+ const preTargetLow=trade.stopPrice+0.05;
+ assert.ok(preTargetLow>trade.stopPrice && preTargetLow<trade.entry);
+ assert.ok(trade.entry<trade.targetPrice);
+
+ const runTargetExit=gapAtOpen=>{
+  const changed=candles.map(bar=>({...bar}));
+  changed[targetIndex]={
+   ...changed[targetIndex],
+   open:gapAtOpen?trade.targetPrice+0.05:trade.entry,
+   high:trade.targetPrice+0.1,
+   low:preTargetLow,
+   close:preTargetLow
+  };
+  for(let index=targetIndex+1;index<firstFoldEnd;index++){
+   changed[index]={
+    ...changed[index],
+    open:preTargetLow,
+    high:preTargetLow+0.01,
+    low:preTargetLow-0.01,
+    close:preTargetLow
+   };
+  }
+  return walkForwardCoinSpotTrend({
+   candles:changed,market:"BTCUSDT",source:"Synthetic test fixture only",now
+  }).folds[0];
+ };
+
+ const intradayTarget=runTargetExit(false);
+ const targetAtOpen=runTargetExit(true);
+ const intradayTrade=intradayTarget.tradesDetail.find(item=>item.entryAt===trade.entryAt);
+ const openingGapTrade=targetAtOpen.tradesDetail.find(item=>item.entryAt===trade.entryAt);
+ assert.equal(intradayTrade.reason,"TARGET");
+ assert.equal(openingGapTrade.reason,"TARGET");
+ assert.ok(intradayTarget.maxAdverseDrawdownPct>intradayTarget.maxDrawdownPct,
+  "an intraday target must include the possible pre-target low");
+ assert.ok(intradayTarget.maxAdverseDrawdownPct>targetAtOpen.maxAdverseDrawdownPct,
+  "a target crossed at the open must exclude later lows after the simulated exit");
+});
+
 test("requires explicit timezone-bearing ISO timestamps and validates calendar fields", () => {
  const invalidTimestamps = [
   "2025-01-01T00:00:00",
