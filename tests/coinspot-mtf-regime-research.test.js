@@ -52,6 +52,7 @@ test("multi-regime research evaluates trend, range and early-reversal variants c
   assert.equal(result.execution.liveTradingEnabled, false);
   assert.equal(result.costs.feeRatePerSide, 0.001);
   assert.equal(result.costs.slippageBpsPerSide, 15);
+  assert.equal(result.risk.maxDailyLossAud, 3);
 });
 
 test("multi-regime research rejects invalid, gapped, incomplete and future data", () => {
