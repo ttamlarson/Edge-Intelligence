@@ -157,8 +157,8 @@
 - [ ] Verify each half-day epoch probe returns only trades inside its requested UTC interval; check `outOfRangeTrades` remains zero.
 - [ ] Verify each partition's top-level probe summary mirrors the `epoch-ms` variant; a legacy seconds-based summary must trigger a one-time provider re-probe before the probe is considered current.
 - [ ] Confirm a saturated full-day response with empty child partitions fails as `COINSPOT_HISTORY_PARTITION_EMPTY` and preserves the date cursor.
-- [ ] When full-day date and seconds-epoch queries return empty, verify the epoch-ms full-day fallback is accepted only after the authenticated probe reconciles it with both epoch-ms half-day partitions; an all-empty or mismatched probe must preserve the pending date cursor and create no candle or signal.
-- [ ] Resume a pending whole-day epoch-ms window across scan boundaries; verify the selected format survives KV validation and is used only while the provider probe remains fresh and validated.
+- [ ] When full-day date and seconds-epoch queries return empty, verify the day is split into two epoch-ms 12-hour partitions and the provider probe has reconciled that partition format against a non-empty full-day response; an all-empty or mismatched probe must preserve the pending date cursor and create no candle or signal.
+- [ ] Resume pending epoch-ms half-day windows across scan boundaries; verify both partitions complete before the UTC date advances and the format survives KV validation only while the provider probe remains fresh and validated.
 
 - [ ] Verify full-day and 12-hour probes count only trades within their requested UTC range; any out-of-range record must be diagnosed and rejected by the backfill.
 

@@ -1120,11 +1120,10 @@ Updated after local implementation and automated verification on `edge-productio
 | Paper-trading safety | Preserved | The retry paths are read-only GET or allowlisted CoinSpot Read Only endpoints. No order, cancellation, withdrawal or transfer route, credential, or live-trading safety flag was added or changed. |
 
 
-## 2026-12-02 — CoinSpot full-day empty-filter integrity
+## 2026-12-02 — CoinSpot empty full-day response partition fallback
 
-- Added a full-day Unix-millisecond fallback after CoinSpot date and Unix-second filters return empty arrays. The fallback is adopted only when the authenticated provider probe reconciles the full-day result against both epoch-ms 12-hour partitions.
-- A full-day response that remains empty without a validated epoch-ms probe now stays pending; the historical cursor and candles are not advanced. Whole-day epoch-ms format state is validated and resumable across KV checkpoints.
-- Added production-path regressions for the three-scan date → epoch → epoch-ms resume sequence and for all-empty/unverified provider evidence. No synthetic candles, strategy threshold changes, fee/slippage changes, position-sizing changes, stop/loss-limit changes or live-trading safety changes.
-- Existing backfill, provider-probe and subrequest-budget fixtures now supply reconciled non-empty probe evidence before treating a historical empty day as complete; the all-empty/unverified regression remains explicitly fail-closed.
-- The remediation branch is synchronized to the current main tree; unrelated ASX/crypto research changes from main are preserved unchanged.
-- CI, merge, deployment and first post-deployment runtime verification: pending.
+- A safety review rejected trusting a separate full-day epoch-ms response because it may have an independent result cap. When full-day date and seconds filters are both empty, the backfill now splits that UTC day into two epoch-ms 12-hour partitions.
+- The fallback is accepted only while the authenticated provider probe has reconciled the epoch-ms partition format against a non-empty full-day response with zero out-of-range trades. If probe evidence is all-empty, mismatched or unverified, the date cursor remains pending and no candles or signals are advanced.
+- The selected two-window checkpoint is validated and resumed across bounded scans. No synthetic candles, strategy threshold changes, fee/slippage changes, position-sizing changes, stop/loss-limit changes or live-trading safety changes.
+- Regression coverage exercises the four-scan date → seconds → first partition → second partition sequence and the all-empty/unverified no-advance path.
+- PR #220, CI, merge, deployment and first post-deployment runtime verification: pending.
