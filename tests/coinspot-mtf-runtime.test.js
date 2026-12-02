@@ -220,7 +220,7 @@ test("CoinSpot MTF sync backfills one UTC day per run using read-only historical
    if(typeof body.startdate==="number"&&body.startdate>1e12){
     const start=body.startdate,duration=body.enddate-body.startdate+1;
     const dayStart=Math.floor(start/86400000)*86400000;
-    if(duration===12*60*60*1000){
+    if(duration===12*60*60*1000&&dayStart===Date.parse("2026-11-25T00:00:00.000Z")){
      const at=start===dayStart?dayStart+10*60*60*1000:dayStart+14*60*60*1000;
      const row={market:coin+"/AUD",solddate:new Date(at).toISOString(),rate:coin==="BTC"?"90000":"2500",amount:"0.01",total:coin==="BTC"?"900":"25"};
      return response({status:"ok",buyorders:[row],sellorders:[]});
