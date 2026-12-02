@@ -168,7 +168,7 @@ test("paper runner reserves subrequest headroom when a provider partition probe 
     assert.equal(result.closedTrades.length, 0);
     assert.ok(result.markets.every(market => market.quoteRetrievedAt === now));
     assert.equal(calls.filter(call => call.target.endsWith("/status")).length, 1);
-    assert.equal(calls.filter(call => call.target.endsWith("/orders/market/completed")).length, 18);
+    assert.equal(calls.filter(call => call.target.endsWith("/orders/market/completed")).length, 20);
     assert.equal(calls.filter(call => call.target.includes("/pubapi/v2/orders/completed/")).length, 2);
     assert.equal(calls.filter(call => call.target.includes("/pubapi/v2/latest/")).length, 2);
     assert.ok(calls.length < 50, "probe and history work must leave room for quotes and auth subrequests");

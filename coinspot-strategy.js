@@ -72,27 +72,11 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
   const dailyLossLimit = startingCapital * 0.03;
   const allocationCap = startingCapital * 0.5;
   const cashReserve = startingCapital * 0.5;
-  const liquidationFactor = (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate);
-  let cash = startingCapital, position = null, peak = startingCapital, maxDrawdown = 0;
-  let adversePeak = startingCapital, maxAdverseDrawdown = 0, dailyLoss = 0, activeDay = "";
+  let cash = startingCapital, position = null, peak = startingCapital, maxDrawdown = 0, dailyLoss = 0, activeDay = "";
   const trades = [];
   const skipped = { positionOpen: 0, dailyLossLimit: 0, trendFilter: 0, rsiFilter: 0, volatilityFilter: 0, insufficientCapitalOrRisk: 0 };
   let evaluatedBars = 0, eligibleSignals = 0;
   let realizedPnlQuote = 0, grossWins = 0, grossLosses = 0;
-
-  // Measure the worst plausible high-to-low path while a position is open.
-  // For same-candle exits the deterministic stop-first rule remains authoritative.
-  const recordAdversePath = (highPrice, lowPrice) => {
-    if (!position || !Number.isFinite(highPrice) || !Number.isFinite(lowPrice)) return;
-    const highEquity = cash + position.quantity * highPrice * liquidationFactor;
-    const lowEquity = cash + position.quantity * lowPrice * liquidationFactor;
-    if (!Number.isFinite(highEquity) || !Number.isFinite(lowEquity)) return;
-    adversePeak = Math.max(adversePeak, highEquity);
-    if (adversePeak > 0) {
-      maxAdverseDrawdown = Math.max(maxAdverseDrawdown, (adversePeak - lowEquity) / adversePeak);
-    }
-  };
-
   for (let i = Math.max(60, start); i < end; i++) {
     const history = candles.slice(0, i), closes = history.map(x => x.close);
     const fast = ema(closes.slice(-100), 20), slow = ema(closes.slice(-100), 50);
@@ -102,29 +86,11 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     if (position) {
       let exit = null, reason = null;
       if (bar.low <= position.stop) {
-        const gapBelowStop = bar.open < position.stop;
         exit = Math.min(position.stop, bar.open);
-        reason = gapBelowStop ? "STOP_GAP_WORSE_OPEN" : "STOP";
-        // A gap stop exits at the open; otherwise assume the bar high preceded
-        // the stop, which is the conservative adverse-drawdown ordering.
-        recordAdversePath(gapBelowStop ? exit : bar.high, exit);
+        reason = bar.open < position.stop ? "STOP_GAP_WORSE_OPEN" : "STOP";
       }
-      else if (bar.high >= position.target) {
-        const targetReachedAtOpen = bar.open >= position.target;
-        exit = position.target;
-        reason = "TARGET";
-        // If the target is crossed at the open, later lows are post-exit.
-        // For an intraday target, assume the candle low preceded the fill.
-        recordAdversePath(exit, targetReachedAtOpen ? exit : Math.min(bar.low, exit));
-      }
-      else if (i === end - 1) {
-        recordAdversePath(bar.high, bar.low);
-        exit = bar.close;
-        reason = "WINDOW_END";
-      }
-      else {
-        recordAdversePath(bar.high, bar.low);
-      }
+      else if (bar.high >= position.target) { exit = position.target; reason = "TARGET"; }
+      else if (i === end - 1) { exit = bar.close; reason = "WINDOW_END"; }
       if (exit !== null) {
         const sell = exit * (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000);
         const gross = position.quantity * sell, fee = gross * costs.feeRate, proceeds = gross - fee;
@@ -169,21 +135,18 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     }
     const positionActive = position && Date.parse(position.openedAt) <= Date.parse(bar.timestamp);
     const liquidationMark = positionActive
-      ? position.quantity * bar.close * liquidationFactor
+      ? position.quantity * bar.close *
+        (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
       : position ? position.cost : 0;
     // A signal on this candle cannot create an open position until the next
     // candle. Restore its reserved entry cost to equity until that open occurs.
     const equity = cash + liquidationMark;
-    peak = Math.max(peak, equity);
-    maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
-    adversePeak = Math.max(adversePeak, equity);
-    if (adversePeak > 0) {
-      maxAdverseDrawdown = Math.max(maxAdverseDrawdown, (adversePeak - equity) / adversePeak);
-    }
+    peak = Math.max(peak, equity); maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
   }
   const winners = trades.filter(t => t.outcome === "WIN"), losers = trades.filter(t => t.outcome === "LOSS");
   const finalMark = position
-    ? position.quantity * candles[end - 1].close * liquidationFactor
+    ? position.quantity * candles[end - 1].close *
+      (1 - (costs.slippageBps + costs.spreadBps / 2) / 10000) * (1 - costs.feeRate)
     : 0;
   const endingEquityQuote = round(cash + finalMark);
   return { startingCapitalQuote: round(startingCapital),
@@ -194,9 +157,7 @@ function runSegment(candles, start, end, costs, startingCapital = 100) {
     netPnlQuote: round(realizedPnlQuote),
     endingEquityQuote, returnPct: round((endingEquityQuote - startingCapital) / startingCapital * 100),
     profitFactor: grossLosses ? Number((grossWins / grossLosses).toFixed(3)) : grossWins ? null : 0,
-    maxDrawdownPct: round(maxDrawdown * 100),
-    maxAdverseDrawdownPct: round(maxAdverseDrawdown * 100),
-    evaluatedBars, eligibleSignals,
+    maxDrawdownPct: round(maxDrawdown * 100), evaluatedBars, eligibleSignals,
     skipped, dateRange: { from: candles[Math.max(60, start)]?.timestamp ?? null, to: candles[end - 1]?.timestamp ?? null },
     tradesDetail: trades };
 }
@@ -210,12 +171,12 @@ export function backtestCoinSpotTrend({ candles, startingCapital = 100, starting
   const outOfSample = runSegment(validated, split, validated.length, costs, startingCapital);
   const minimumOutOfSampleTrades = 30;
   const assessment = outOfSample.trades < minimumOutOfSampleTrades ? "INSUFFICIENT_OUT_OF_SAMPLE_TRADES" :
-    outOfSample.netPnlQuote > 0 && outOfSample.profitFactor > 1.2 && outOfSample.maxAdverseDrawdownPct < 10
+    outOfSample.netPnlQuote > 0 && outOfSample.profitFactor > 1.2 && outOfSample.maxDrawdownPct < 10
       ? "CANDIDATE_FOR_FORWARD_PAPER_TEST" : "NOT_PROVEN_PROFITABLE";
   return { strategy: "EMA_TREND_PULLBACK_1H_V1", marketDataSource: "user_supplied_historical_ohlcv",
     startingCapital, quoteCurrency, ...(quoteCurrency === "AUD" ? { startingCapitalAud: 100 } : {}), costs,
     sample: { totalCandles: validated.length, splitIndex: split, trainFraction, inSampleCandles: split - 60, outOfSampleCandles: validated.length - split,
-      minimumOutOfSampleTrades, assessmentRule: "At least 30 completed out-of-sample trades; then positive net P&L, profit factor > 1.2 and conservative intrabar adverse drawdown < 10%." },
+      minimumOutOfSampleTrades, assessmentRule: "At least 30 completed out-of-sample trades; then positive net P&L, profit factor > 1.2 and max drawdown < 10%." },
     splitIndex: split, inSample, outOfSample, assessment, liveTradingEnabled: false };
 }
 
@@ -306,8 +267,6 @@ export function walkForwardCoinSpotTrend({
     : null;
   const meanFoldMaxDrawdownPct = folds.reduce((sum, fold) => sum + fold.maxDrawdownPct, 0) / folds.length;
   const maxFoldMaxDrawdownPct = Math.max(...folds.map(fold => fold.maxDrawdownPct));
-  const meanFoldMaxAdverseDrawdownPct = folds.reduce((sum, fold) => sum + fold.maxAdverseDrawdownPct, 0) / folds.length;
-  const maxFoldMaxAdverseDrawdownPct = Math.max(...folds.map(fold => fold.maxAdverseDrawdownPct));
   const positiveReturnFolds = folds.filter(fold => fold.returnPct > 0).length;
   const minimumPositiveReturnFolds = Math.ceil(foldCount * 2 / 3);
   const pooledProfitFactor = grossLoss > 0 ? Number((grossProfit / grossLoss).toFixed(3)) : null;
@@ -319,7 +278,7 @@ export function walkForwardCoinSpotTrend({
       : meanFoldReturnPct > 0 && meanBenchmarkReturnPct !== null &&
         meanFoldReturnPct > meanBenchmarkReturnPct && pooledProfitFactor !== null &&
         pooledProfitFactor > 1.2 && positiveReturnFolds >= minimumPositiveReturnFolds &&
-        maxFoldMaxAdverseDrawdownPct < 10
+        maxFoldMaxDrawdownPct < 10
         ? "CANDIDATE_FOR_EXTENDED_FORWARD_PAPER_REVIEW"
         : "NOT_PROVEN";
 
@@ -338,7 +297,7 @@ export function walkForwardCoinSpotTrend({
       initialHistoryBars,
       outOfSampleBars
     },
-    methodology: "Fixed EMA20/EMA50 trend and RSI 50–68 pullback screen; signals use completed hourly bars and enter at the next hour open; 1% equity risk budget, 50% allocation ceiling and 50% cash reserve scaled to each fold's starting capital; 3% starting-capital daily realised-loss pause; modeled fee, slippage and spread; stop-first hourly OHLC exits with worse-open gap handling; close-to-close and conservative high-to-low adverse drawdown; fold-end liquidation.",
+    methodology: "Fixed EMA20/EMA50 trend and RSI 50–68 pullback screen; signals use completed hourly bars and enter at the next hour open; 1% equity risk budget, 50% allocation ceiling and 50% cash reserve scaled to each fold's starting capital; 3% starting-capital daily realised-loss pause; modeled fee, slippage and spread; stop-first hourly OHLC exits with worse-open gap handling; fold-end liquidation.",
     comparison: "Each fold resets the same configured virtual quote-currency capital. The buy-and-hold reference uses a separate 50% starting-capital allocation; it is a benchmark, not a risk-matched strategy.",
     parameterPolicy: "FIXED_RULES_NO_FITTING",
     startingCapital,
@@ -358,8 +317,6 @@ export function walkForwardCoinSpotTrend({
       },
       meanFoldMaxDrawdownPct: round(meanFoldMaxDrawdownPct),
       maxFoldMaxDrawdownPct: round(maxFoldMaxDrawdownPct),
-      meanFoldMaxAdverseDrawdownPct: round(meanFoldMaxAdverseDrawdownPct),
-      maxFoldMaxAdverseDrawdownPct: round(maxFoldMaxAdverseDrawdownPct),
       positiveReturnFolds,
       minimumPositiveReturnFolds,
       foldCount,

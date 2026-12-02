@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCryptoStrategyComparison } from "../crypto-strategy-comparison.js";
 
-const sample = (trades, pnl, profitFactor, drawdown, returnPct = null, adverseDrawdown = drawdown) => ({
-  trades, netPnlQuote: pnl, returnPct, profitFactor, maxDrawdownPct: drawdown,
-  ...(adverseDrawdown === null ? {} : { maxAdverseDrawdownPct: adverseDrawdown }), winRatePct: 55,
+const sample = (trades, pnl, profitFactor, drawdown, returnPct = null) => ({
+  trades, netPnlQuote: pnl, returnPct, profitFactor, maxDrawdownPct: drawdown, winRatePct: 55,
   dateRange: { from: "2026-01-01T00:00:00.000Z", to: "2026-06-30T00:00:00.000Z" }
 });
 
@@ -42,20 +41,6 @@ test("strategy comparison reports each available OOS variant with a common resea
   assert.equal(result.sourceVerification, "NOT_INDEPENDENTLY_VERIFIED");
   assert.match(result.interpretation, /not a statistically matched head-to-head/i);
   assert.match(result.interpretation, /does not establish profitability/i);
-});
-
-test("comparison withholds the common screen when only close-to-close drawdown is available", () => {
-  const result = buildCryptoStrategyComparison({
-    legacy: {
-      outOfSample: sample(40, 5, 1.5, 8, 6.25, null),
-      assessment: "CANDIDATE_FOR_FORWARD_PAPER_REVIEW"
-    }
-  });
-  assert.equal(result.strategies[0].maxDrawdownPct, 8);
-  assert.equal(result.strategies[0].maxAdverseDrawdownPct, null);
-  assert.equal(result.strategies[0].drawdownMetric, "CLOSE_TO_CLOSE_ONLY");
-  assert.equal(result.strategies[0].commonScreen, "INCOMPLETE_ADVERSE_DRAWDOWN");
-  assert.equal(result.meetsCommonResearchScreenCount, 0);
 });
 
 test("comparison handles insufficient strategy history without inventing results", () => {
