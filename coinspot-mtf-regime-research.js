@@ -155,7 +155,7 @@ function simulateFold(candles, start, end, strategy) {
         }
       }
     }
-    const marked = cash + (position ? position.quantity * bar.close * exitProceedsFactor : 0);
+    const marked = cash + (position ? (position.entryIndex > i ? position.cost : position.quantity * bar.close * exitProceedsFactor) : 0);
     peak = Math.max(peak, marked);
     if (peak > 0) maxDrawdownPct = Math.max(maxDrawdownPct, (peak - marked) / peak * 100);
   }
