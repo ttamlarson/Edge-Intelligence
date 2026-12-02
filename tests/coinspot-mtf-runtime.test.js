@@ -202,13 +202,35 @@ test("CoinSpot MTF paper scan fails closed when the global Durable Object sync l
 
 test("CoinSpot MTF sync backfills one UTC day per run using read-only historical orders",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch,calls=[];
+ const empty={status:"ok",buyorders:[],sellorders:[]};
+ const response=payload=>new Response(JSON.stringify(payload),{status:200,headers:{"Content-Type":"application/json"}});
  globalThis.fetch=async(url,options={})=>{
   const target=String(url),method=options.method||"GET",body=options.body?JSON.parse(options.body):null;
   calls.push({url:target,method,body});
-  if(target.includes("/pubapi/v2/latest/")){
-   return new Response(JSON.stringify({status:"ok",prices:{bid:100,ask:101,last:100.5}}),{status:200,headers:{"Content-Type":"application/json"}});
+  if(target.endsWith("/status")) return response({status:"ok"});
+  if(target.endsWith("/orders/market/completed")){
+   const coin=body.cointype;
+   if(body.startdate==="2026-11-25"){
+    const rows=[
+     {market:coin+"/AUD",solddate:"2026-11-25T10:00:00.000Z",rate:coin==="BTC"?"90000":"2500",amount:"0.01",total:coin==="BTC"?"900":"25"},
+     {market:coin+"/AUD",solddate:"2026-11-25T14:00:00.000Z",rate:coin==="BTC"?"90100":"2510",amount:"0.01",total:coin==="BTC"?"901":"25.1"}
+    ];
+    return response({status:"ok",buyorders:rows,sellorders:[]});
+   }
+   if(typeof body.startdate==="number"&&body.startdate>1e12){
+    const start=body.startdate,duration=body.enddate-body.startdate+1;
+    const dayStart=Math.floor(start/86400000)*86400000;
+    if(duration===12*60*60*1000){
+     const at=start===dayStart?dayStart+10*60*60*1000:dayStart+14*60*60*1000;
+     const row={market:coin+"/AUD",solddate:new Date(at).toISOString(),rate:coin==="BTC"?"90000":"2500",amount:"0.01",total:coin==="BTC"?"900":"25"};
+     return response({status:"ok",buyorders:[row],sellorders:[]});
+    }
+   }
+   return response(empty);
   }
-  return new Response(JSON.stringify({status:"ok",buyorders:[],sellorders:[]}),{status:200,headers:{"Content-Type":"application/json"}});
+  if(target.includes("/pubapi/v2/orders/completed/")) return response(empty);
+  if(target.includes("/pubapi/v2/latest/")) return response({status:"ok",prices:{bid:100,ask:101,last:100.5}});
+  throw new Error("Unexpected CoinSpot URL: "+target);
  };
  try {
   const now="2026-11-25T06:00:00.000Z";
@@ -304,7 +326,7 @@ test("CoinSpot MTF paper runner backfills after a validated provider probe and c
  try{
   const result=await __test.runCoinSpotMtfPaper({EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret",OPENAI_API_KEY:""}, now, 1);
   assert.equal(calls.filter(call=>call.url.endsWith("/status")).length,0);
-  assert.equal(calls.filter(call=>call.url.endsWith("/orders/market/completed")).length,4);
+  assert.equal(calls.filter(call=>call.url.endsWith("/orders/market/completed")).length,6);
   assert.equal(calls.filter(call=>call.url.includes("/pubapi/v2/orders/completed/")).length,0);
   assert.equal(calls.filter(call=>call.url.includes("/pubapi/v2/latest/")).length,2);
   assert.equal(result.mode,"COINSPOT_MTF_AUTOMATED_PAPER");
@@ -313,7 +335,7 @@ test("CoinSpot MTF paper runner backfills after a validated provider probe and c
   assert.equal(result.paperOnly,true);
   assert.equal(result.historyRequestBudgetThisScan,36);
   assert.equal(result.providerProbeBudgetGuardApplied,false);
-  assert.equal(result.historyRequestsThisScan,4);
+  assert.equal(result.historyRequestsThisScan,6);
   assert.equal(result.markets.length,2);
   assert.equal(result.markets[0].signalStatus,"WARMUP_REQUIRED");
   assert.equal(result.markets[0].quoteRetrievedAt,now);
@@ -1380,6 +1402,8 @@ test("CoinSpot sub-day probe detects a provider that returns out-of-window trade
 
 test("CoinSpot sync rewinds legacy dates whose prior batches had raw rows but zero accepted trades",async()=>{
  const kv=kvStore(),originalFetch=globalThis.fetch;
+ const now="2026-11-25T12:00:00.000Z";
+ const providerProbe=createValidatedCoinSpotProviderProbe(now,{BTC:2,ETH:2});
  kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
   mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",
   nextDate:"2026-08-21",lastProcessedDate:"2026-08-20",
@@ -1388,6 +1412,7 @@ test("CoinSpot sync rewinds legacy dates whose prior batches had raw rows but ze
    {coin:"BTC",tradeCount:0,rawBuyOrders:500,rawSellOrders:500,apiCalls:3},
    {coin:"ETH",tradeCount:0,rawBuyOrders:357,rawSellOrders:357,apiCalls:3}
   ],
+  providerProbe,lastProviderProbeAt:now,
   liveTradingEnabled:false
  }));
  globalThis.fetch=async(url)=>{
@@ -1398,7 +1423,7 @@ test("CoinSpot sync rewinds legacy dates whose prior batches had raw rows but ze
   throw new Error("Unexpected CoinSpot URL: "+target);
  };
  try{
-  const result=await __test.syncCoinSpotMtfHistory({EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"},"2026-11-25T12:00:00.000Z");
+  const result=await __test.syncCoinSpotMtfHistory({EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"},now);
   assert.equal(result.processedDate,"2026-07-28");
   const saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
   assert.equal(saved.historyIntegrityRewindFrom,"2026-08-20");
@@ -1472,6 +1497,148 @@ test("CoinSpot backfill uses validated millisecond-epoch partitions when seconds
   assert.equal(saved.markets.ETH.fourHourCandles.length,2);
   assert.equal(saved.lastProcessedDate,"2026-08-19");
   assert.equal(saved.nextDate,"2026-08-20");
+  assert.equal(saved.liveTradingEnabled,false);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+
+test("CoinSpot MTF probe and resumable backfill use validated full-day epoch-ms fallback when date and seconds filters are empty", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch,calls=[];
+ const now="2026-11-25T06:00:00.000Z";
+ const targetDate="2026-07-28";
+ const day=24*60*60*1000;
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",
+  startedAt:"2026-07-28T00:00:00.000Z",nextDate:targetDate,
+  markets:{
+   BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}
+  },
+  liveTradingEnabled:false
+ }));
+ const empty={status:"ok",buyorders:[],sellorders:[]};
+ globalThis.fetch=async(url,options={})=>{
+  const target=String(url);
+  if(target.endsWith("/status")) return new Response(JSON.stringify({status:"ok"}),{status:200});
+  if(target.endsWith("/orders/market/completed")){
+   const body=JSON.parse(options.body||"{}");
+   calls.push({coin:body.cointype,startdate:body.startdate,enddate:body.enddate});
+   if(typeof body.startdate==="number"&&body.startdate>1e12){
+    const startMs=body.startdate,duration=body.enddate-body.startdate+1;
+    const dayStart=Math.floor(startMs/day)*day;
+    if(duration===day||(duration===12*60*60*1000&&startMs===dayStart)){
+     const coin=body.cointype;
+     const row={
+      market:coin+"/AUD",
+      solddate:new Date(dayStart+10*60*60*1000).toISOString(),
+      rate:coin==="BTC"?"90000":"2500",
+      amount:"0.01",
+      total:coin==="BTC"?"900":"25"
+     };
+     return new Response(JSON.stringify({status:"ok",buyorders:[row],sellorders:[]}),{status:200});
+    }
+   }
+   return new Response(JSON.stringify(empty),{status:200});
+  }
+  if(target.includes("/pubapi/v2/orders/completed/")) return new Response(JSON.stringify(empty),{status:200});
+  throw new Error("Unexpected CoinSpot URL: "+target);
+ };
+ try{
+  const env={EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"};
+  const first=await __test.syncCoinSpotMtfHistory(env,now,{maxRequestsPerMarket:1,paperRunner:true});
+  assert.equal(first.providerProbePerformed,true);
+  assert.equal(first.providerProbe.readOnlyStatus,"AUTHENTICATED");
+  for(const market of first.providerProbe.markets){
+   assert.equal(market.readOnlyHistory.queryFormat,"epoch-ms");
+   assert.equal(market.readOnlyHistory.partitionValidation.status,"VALIDATED");
+   assert.equal(market.readOnlyHistory.partitionValidation.fullDayTradeCount,1);
+   assert.equal(market.readOnlyHistory.partitionValidation.partitionTradeCount,1);
+  }
+  assert.equal(first.dateComplete,false,"provider-probe work must leave the backfill window resumable");
+  assert.equal(first.nextDate,targetDate);
+  let saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+  assert.equal(saved.pendingHistorySync.coins.BTC.windows[0].format,"epoch");
+  assert.equal(saved.lastProcessedDate,undefined);
+  assert.equal(saved.markets.BTC.dailyCandles.length,0);
+
+  const second=await __test.syncCoinSpotMtfHistory(env,"2026-11-25T06:05:00.000Z",{maxRequestsPerMarket:1,paperRunner:true});
+  assert.equal(second.providerProbePerformed,false,"a fresh reconciled probe must be reused");
+  assert.equal(second.dateComplete,false);
+  saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+  assert.equal(saved.pendingHistorySync.coins.BTC.windows[0].format,"epoch-ms",
+   "the validated full-day fallback format must survive the KV checkpoint");
+  assert.equal(saved.nextDate,targetDate);
+  assert.equal(saved.lastProcessedDate,undefined);
+
+  const third=await __test.syncCoinSpotMtfHistory(env,"2026-11-25T06:10:00.000Z",{maxRequestsPerMarket:1,paperRunner:true});
+  assert.equal(third.providerProbePerformed,false);
+  assert.equal(third.dateComplete,true);
+  assert.equal(third.processedDate,targetDate);
+  assert.equal(third.nextDate,"2026-07-29");
+  assert.deepEqual(third.markets.map(market=>({
+   coin:market.coin,tradeCount:market.tradeCount,formats:market.queryFormatsAttempted
+  })),[
+   {coin:"BTC",tradeCount:1,formats:["date","epoch","epoch-ms"]},
+   {coin:"ETH",tradeCount:1,formats:["date","epoch","epoch-ms"]}
+  ]);
+  saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+  for(const coin of ["BTC","ETH"]){
+   assert.equal(saved.markets[coin].dailyCandles.length,1);
+   assert.equal(saved.markets[coin].fourHourCandles.length,1);
+   assert.equal(saved.markets[coin].tradesFetchedByDate[targetDate],1);
+  }
+  assert.equal(saved.lastProcessedDate,targetDate);
+  assert.equal(saved.nextDate,"2026-07-29");
+  assert.equal(saved.liveTradingEnabled,false);
+  assert.ok(calls.some(call=>typeof call.startdate==="number"&&call.startdate>1e12&&
+   call.enddate-call.startdate+1===day),"the full-day epoch-ms fallback must actually be requested");
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+
+test("CoinSpot MTF refuses to advance an all-empty UTC day when epoch-ms provider evidence is unverified", async () => {
+ const kv=kvStore(),originalFetch=globalThis.fetch;
+ const now="2026-11-25T06:00:00.000Z";
+ const targetDate="2026-07-28";
+ const startMs=Date.parse(targetDate+"T00:00:00.000Z");
+ const empty={status:"ok",buyorders:[],sellorders:[]};
+ kv.values.set("coinspot-mtf-history-global-v1",JSON.stringify({
+  mode:"COINSPOT_AUD_RESEARCH_ONLY",status:"BACKFILLING",
+  startedAt:"2026-07-28T00:00:00.000Z",nextDate:targetDate,
+  markets:{
+   BTC:{dailyCandles:[],fourHourCandles:[],tradesFetched:0},
+   ETH:{dailyCandles:[],fourHourCandles:[],tradesFetched:0}
+  },
+  liveTradingEnabled:false
+ }));
+ globalThis.fetch=async(url)=>{
+  const target=String(url);
+  if(target.endsWith("/status")) return new Response(JSON.stringify({status:"ok"}),{status:200});
+  if(target.endsWith("/orders/market/completed")) return new Response(JSON.stringify(empty),{status:200});
+  if(target.includes("/pubapi/v2/orders/completed/")) return new Response(JSON.stringify(empty),{status:200});
+  throw new Error("Unexpected CoinSpot URL: "+target);
+ };
+ try{
+  const env={EDGE_KV:kv.binding,COINSPOT_READONLY_KEY:"test-key",COINSPOT_READONLY_SECRET:"test-secret"};
+  const first=await __test.syncCoinSpotMtfHistory(env,now,{maxRequestsPerMarket:1,paperRunner:true});
+  assert.equal(first.dateComplete,false);
+  assert.equal(first.nextDate,targetDate);
+  let saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+  assert.equal(saved.pendingHistorySync.coins.BTC.windows[0].format,"epoch");
+  assert.equal(saved.lastProcessedDate,undefined);
+  assert.equal(saved.nextDate,targetDate);
+
+  await assert.rejects(
+   ()=>__test.syncCoinSpotMtfHistory(env,"2026-11-25T06:05:00.000Z",{maxRequestsPerMarket:1,paperRunner:true}),
+   /COINSPOT_HISTORY_EMPTY_UNVERIFIED/
+  );
+  saved=JSON.parse(kv.values.get("coinspot-mtf-history-global-v1"));
+  assert.equal(saved.nextDate,targetDate);
+  assert.equal(saved.lastProcessedDate,undefined);
+  assert.equal(saved.pendingHistorySync.coins.BTC.windows[0].format,"epoch");
+  assert.equal(saved.pendingHistorySync.coins.BTC.processedThroughMs,startMs);
+  assert.equal(saved.markets.BTC.dailyCandles.length,0);
+  assert.equal(saved.markets.ETH.dailyCandles.length,0);
   assert.equal(saved.liveTradingEnabled,false);
  }finally{globalThis.fetch=originalFetch;}
 });

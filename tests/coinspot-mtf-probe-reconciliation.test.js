@@ -83,7 +83,7 @@ test("CoinSpot sub-day epoch-ms history fails closed when partition totals omit 
     assert.equal(validation.reason, "PARTITION_TRADE_COUNT_MISMATCH");
     assert.equal(validation.fullDayTradeCount, 2);
     assert.equal(validation.partitionTradeCount, 1);
-    assert.equal(epochMsRequests.length, 4, "only provider-probe partitions may use epoch-ms");
+    assert.equal(epochMsRequests.length, 5, "the full-day probe fallback and provider-probe partitions may use epoch-ms; unverified history backfill may not");
     assert.equal(history.nextDate, "2026-07-28");
     assert.equal(history.pendingHistorySync.coins.BTC.windows.length, 2);
     assert.equal(history.markets.BTC?.dailyCandles?.length ?? 0, 0);
