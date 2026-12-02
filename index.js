@@ -3,7 +3,7 @@ import { aecIntegrationStatus, fetchAbsIndicators, fetchAecResults, fetchBomObse
 import { fetchDataCedarBars, normalizeDataCedarSymbols } from "./datacedar.js";
 import { readAsxAutopilot, runAsxAutopilot } from "./asx-autopilot.js";
 import { reviewCryptoWalkForward } from "./crypto-ai-advisor.js";
-import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps, isCoinSpotSpreadWithinLimit } from "./coinspot.js";
+import { normalizeCoinSpotMarket, calculateCoinSpotSpreadBps, isCoinSpotSpreadWithinLimit, COINSPOT_AUD_WATCHLIST } from "./coinspot.js";
 import { normalizeCoinSpotCompletedOrders, aggregateCoinSpotTrades, mergeCoinSpotCandles, coinSpotHistoryRangeParams, COINSPOT_INTERVALS, COINSPOT_FOUR_HOUR_HISTORY_LIMIT, selectCoinSpotEpochMsPartitionSummary, coinSpotEpochMsPartitionSummaryMatches, sortCoinSpotTradesPreservingMultiplicity } from "./coinspot-history.js";
 import { evaluateEdgeBreakoutSignal, latestContiguousCandleRun } from "./edge-mtf-breakout-strategy.js";
 import { evaluateEarlyReversalShadow } from "./early-reversal-shadow.js";
@@ -2874,8 +2874,8 @@ async function handle(request, env, ctx) {
   }
   if (requestUrl.pathname === "/api/crypto/coinspot/market" && request.method === "GET") {
     await routeLimit(env.DATA_LIMITER, principal.sub, "crypto-coinspot-market");
-    const requested = (requestUrl.searchParams.get("coins") || "BTC,ETH").toUpperCase().split(",");
-    if (!requested.length || requested.length > 2 || requested.some(coin => !new Set(["BTC","ETH"]).has(coin)) || new Set(requested).size !== requested.length) throw new HttpError(400, "Only BTC and ETH AUD markets are enabled.");
+    const requested = (requestUrl.searchParams.get("coins") || COINSPOT_AUD_WATCHLIST.join(",")).toUpperCase().split(",").map(coin => coin.trim());
+    if (!requested.length || requested.length > COINSPOT_AUD_WATCHLIST.length || requested.some(coin => !COINSPOT_AUD_WATCHLIST.includes(coin)) || new Set(requested).size !== requested.length) throw new HttpError(400, "Unsupported CoinSpot AUD discovery market list.");
     const markets = await Promise.all(requested.map(async coin => {
       const [latest, trades] = await Promise.all([
         providerJson("https://www.coinspot.com.au/pubapi/v2/latest/" + coin.toLowerCase(), {headers:{Accept:"application/json"}}, 128*1024),
@@ -2885,7 +2885,7 @@ async function handle(request, env, ctx) {
       try { return normalizeCoinSpotMarket({coin,latest,trades,retrievedAt:isoNow()}); }
       catch { throw new HttpError(502, "CoinSpot returned invalid public market data."); }
     }));
-    return reply({provider:"CoinSpot",markets,retrievedAt:isoNow(),strategyStatus:"WAITING_FOR_VALIDATED_HISTORICAL_CANDLES",disclaimer:"CoinSpot public API provides current bid/ask/last prices and recent completed trades here, not a documented hourly OHLC candle feed. EDGE will not manufacture candles or generate trade signals from incomplete data."});
+    return reply({provider:"CoinSpot",universe:"EXPANDED_AUD_DISCOVERY_V1",watchlist:requested,markets,retrievedAt:isoNow(),strategyStatus:"DISCOVERY_ONLY_WAITING_FOR_VALIDATED_HISTORICAL_CANDLES",disclaimer:"CoinSpot public API provides current bid/ask/last prices and recent completed trades here, not a documented hourly OHLC candle feed. EDGE will not manufacture candles or generate trade signals from incomplete data."});
   }
   if (requestUrl.pathname === "/api/crypto/coinspot/readonly/status" && request.method === "GET") {
     requireCoinSpotOperator(principal, env);
