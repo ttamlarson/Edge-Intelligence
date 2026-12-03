@@ -21,7 +21,10 @@ test("confidence reliability uses only chronological, fingerprinted OOS outcomes
   const result = assessOutOfSampleConfidenceReliability(rows());
   assert.equal(result.status, "DESCRIPTIVE_OOS_DIAGNOSTIC");
   assert.equal(result.sampleCount, 30);
-  assert.equal(result.brierScore, 0.04);
+  assert.ok(
+    Number.isFinite(result.brierScore) && Math.abs(result.brierScore - 0.04) < 1e-12,
+    `Expected Brier score near 0.04, received ${result.brierScore}`
+  );
   assert.equal(result.execution.advisoryOnly, true);
   assert.equal(result.execution.changesConfidence, false);
   assert.equal(result.execution.authorisesPaperEntry, false);
