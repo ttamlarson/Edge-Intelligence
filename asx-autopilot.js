@@ -130,13 +130,23 @@ function configuredSymbols(env) {
 
 export function rankAsxCandidates(items) {
   if (!Array.isArray(items)) return [];
-  const ranked = items.map(item => {
-    const candidate = item?.candidate || {};
-    const rewardRisk = Number.isFinite(candidate.rewardRiskAfterCosts) ? candidate.rewardRiskAfterCosts : Number.NEGATIVE_INFINITY;
-    const targetProfit = Number.isFinite(candidate.estimatedNetTargetProfitAud) ? candidate.estimatedNetTargetProfitAud : Number.NEGATIVE_INFINITY;
-    const stopLoss = Number.isFinite(candidate.estimatedNetStopLossAud) ? candidate.estimatedNetStopLossAud : Number.POSITIVE_INFINITY;
-    const riskBudget = Number.isFinite(candidate.riskBudgetAud) && candidate.riskBudgetAud > 0 ? candidate.riskBudgetAud : null;
-    const utilization = riskBudget ? stopLoss / riskBudget : Number.POSITIVE_INFINITY;
+  // Ranking is advisory only, but malformed or over-budget candidates must not
+  // displace eligible research candidates. The deterministic opener rechecks every
+  // portfolio constraint before a simulated position can be created.
+  const ranked = items.filter(item => {
+    const candidate = item?.candidate;
+    return Number.isFinite(candidate?.rewardRiskAfterCosts) && candidate.rewardRiskAfterCosts >= 2 &&
+      Number.isFinite(candidate?.estimatedNetTargetProfitAud) && candidate.estimatedNetTargetProfitAud > 0 &&
+      Number.isFinite(candidate?.estimatedNetStopLossAud) && candidate.estimatedNetStopLossAud > 0 &&
+      Number.isFinite(candidate?.riskBudgetAud) && candidate.riskBudgetAud > 0 &&
+      candidate.estimatedNetStopLossAud <= candidate.riskBudgetAud + 0.01;
+  }).map(item => {
+    const candidate = item.candidate;
+    const rewardRisk = candidate.rewardRiskAfterCosts;
+    const targetProfit = candidate.estimatedNetTargetProfitAud;
+    const stopLoss = candidate.estimatedNetStopLossAud;
+    const riskBudget = candidate.riskBudgetAud;
+    const utilization = stopLoss / riskBudget;
     return { ...item, _rankMetrics: { rewardRisk, targetProfit, stopLoss, utilization, riskBudget } };
   });
   ranked.sort((a, b) =>
