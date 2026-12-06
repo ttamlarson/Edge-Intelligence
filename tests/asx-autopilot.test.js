@@ -44,6 +44,18 @@ test("ASX candidate ranking is deterministic and risk-aware without using uncali
   assert.equal(ranked[0].ranking.method, "NET_REWARD_RISK_THEN_NET_TARGET_PROFIT_THEN_RISK_BUDGET_UTILIZATION");
 });
 
+test("ASX candidate ranking excludes malformed, uneconomic and over-risk candidates", () => {
+  const ranked = rankAsxCandidates([
+    { symbol: "GOOD", candidate: { rewardRiskAfterCosts: 2, estimatedNetTargetProfitAud: 8, estimatedNetStopLossAud: 4, riskBudgetAud: 5 } },
+    { symbol: "OVER_BUDGET", candidate: { rewardRiskAfterCosts: 4, estimatedNetTargetProfitAud: 20, estimatedNetStopLossAud: 6, riskBudgetAud: 5 } },
+    { symbol: "LOW_RR", candidate: { rewardRiskAfterCosts: 1.99, estimatedNetTargetProfitAud: 20, estimatedNetStopLossAud: 2, riskBudgetAud: 5 } },
+    { symbol: "MISSING_COSTS", candidate: { rewardRiskAfterCosts: 5, estimatedNetTargetProfitAud: 20, riskBudgetAud: 5 } },
+    { symbol: "NEGATIVE_TARGET", candidate: { rewardRiskAfterCosts: 3, estimatedNetTargetProfitAud: -1, estimatedNetStopLossAud: 2, riskBudgetAud: 5 } }
+  ]);
+  assert.deepEqual(ranked.map(item => item.symbol), ["GOOD"]);
+  assert.equal(ranked[0].ranking.riskBudgetUtilizationPct, 80);
+});
+
 test("ASX autopilot stays disabled unless the operator explicitly enables it", async () => {
   let called = false;
   const result = await runAsxAutopilot({ ASX_AUTOPILOT_SYMBOLS: "BHP", DATACEDAR_API_KEY: "secret", EDGE_KV: kv().binding }, {
