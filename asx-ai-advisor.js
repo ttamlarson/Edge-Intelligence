@@ -35,6 +35,7 @@ function responseText(payload) {
 function validateInput(candidate, bars, sourceMetadata, reviewClock) {
   if (!candidate || candidate.status !== "PAPER_CANDIDATE" || candidate.executable !== false ||
       candidate.simulatedOnly !== true || !/^[A-Z0-9.]{2,12}$/.test(String(candidate.symbol || "")) ||
+      candidate.symbol !== String(candidate.symbol).toUpperCase() ||
       candidate.currency !== "AUD" || typeof candidate.source !== "string" || !candidate.source.trim() ||
       !isCanonicalUtcTimestamp(candidate.observedAt) ||
       finite(candidate.entryReference) === null || candidate.entryReference <= 0 ||
@@ -89,7 +90,10 @@ function validateInput(candidate, bars, sourceMetadata, reviewClock) {
       sourceMetadata.currency !== "AUD" || sourceMetadata.exchange !== "ASX" ||
       sourceMetadata.timeframe !== "1d" || sourceMetadata.adjustment !== "raw" ||
       sourceMetadata.dataClass !== "historical_market_data_not_realtime" ||
-      !Array.isArray(providerSymbols) || !providerSymbols.includes(candidate.symbol) ||
+      !Array.isArray(providerSymbols) ||
+      providerSymbols.some(symbol => typeof symbol !== "string" || symbol !== symbol.toUpperCase()) ||
+      new Set(providerSymbols).size !== providerSymbols.length ||
+      !providerSymbols.includes(candidate.symbol) ||
       !Number.isInteger(providerRows) || providerRows < clean.length) {
     return { valid: false, reason: "AI review requires validated DataCedar ASX source, retrieval, symbol, timeframe, adjustment and row-count provenance." };
   }
