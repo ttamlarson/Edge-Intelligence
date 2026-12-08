@@ -262,3 +262,23 @@ test("ASX review identifiers separate model versions for the same candidate and 
  assert.ok(first.reviewId.endsWith(first.inputProvenance.fingerprint));
  assert.ok(second.reviewId.endsWith(second.inputProvenance.fingerprint));
 });
+
+
+test("AI advisor requires canonical, unique ASX symbol identity across candidate and provider provenance", async () => {
+  let called = false;
+  const invalidCases = [
+    { candidate: { ...candidate, symbol: "bhp" }, metadata: sourceMetadata },
+    { candidate, metadata: { ...sourceMetadata, symbols: ["bhp"] } },
+    { candidate, metadata: { ...sourceMetadata, symbols: ["BHP", "BHP"] } },
+    { candidate, metadata: { ...sourceMetadata, sourceUrl: "https://datacedar.com.attacker.example/markets" } }
+  ];
+  for (const item of invalidCases) {
+    const result = await evaluateAsxAiDecision({
+      candidate: item.candidate, bars, sourceMetadata: item.metadata, apiKey: "test",
+      fetchImpl: async () => { called = true; return aiResponse(approve); }
+    });
+    assert.equal(result.status, "AI_BLOCKED_INVALID_INPUT");
+    assert.equal(result.approved, false);
+  }
+  assert.equal(called, false);
+});
