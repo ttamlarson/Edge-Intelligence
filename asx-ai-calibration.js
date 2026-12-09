@@ -164,7 +164,20 @@ export function calculateAsxAiCalibration(closedTrades, {
       ? hasValidVersionedSourceMetadata(provenance, review)
       : provenance?.sourceMetadataVersion === undefined ||
         hasValidVersionedSourceMetadata(provenance, review);
+    const feedback = trade.aiReviewFeedback;
+    const feedbackLinkValid = !hasReviewPolicyVersion || (
+      feedback?.schemaVersion === 1 &&
+      feedback.reviewId === review.reviewId &&
+      feedback.model === review.model &&
+      feedback.requestedModel === review.requestedModel &&
+      feedback.reviewPolicyVersion === review.reviewPolicyVersion &&
+      feedback.providerResponseId === review.providerResponseId &&
+      feedback.reviewedAt === review.reviewedAt &&
+      feedback.inputFingerprint === provenance?.fingerprint &&
+      feedback.fingerprintAlgorithm === provenance?.fingerprintAlgorithm
+    );
     const valid = review.status === "AI_APPROVED_PAPER_CANDIDATE" &&
+      feedbackLinkValid &&
       (review.reviewPolicyVersion === undefined ? sourceMetadataValid : review.reviewPolicyVersion === policyVersion && sourceMetadataValid) &&
       review.decision === "APPROVE" && typeof review.reviewId === "string" &&
       review.reviewId.length > 0 && review.reviewId.length <= 200 &&
