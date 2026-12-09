@@ -449,7 +449,21 @@ export function closePaperPosition(portfolio, positionId, exitPrice, { closedAt 
   // resulting negative net proceeds rather than making the simulated trade
   // impossible to close; the portfolio itself must never overdraw.
   if (!Number.isFinite(proceeds) || !Number.isFinite(nextCash) || nextCash < 0) return { accepted: false, reason: "Close proceeds or resulting cash are invalid." };
-  const closed = { ...position, status: "CLOSED_PAPER", exitPrice: normalizedPrice, exitValueAud: round2(exitValue), exitCostsAud: exitCost.totalAud, exitCostBreakdown: { ...exitCost }, exitCostAssumptions, proceedsAud: proceeds, profitLossAud: pnl, closedAt, exitType };
+  // Snapshot the AI review identity at close so later feedback can prove which
+  // exact review, provider response and source fingerprint produced this trade.
+  const review = position.aiReview;
+  const aiReviewFeedback = review ? {
+    schemaVersion: 1,
+    reviewId: review.reviewId,
+    model: review.model,
+    requestedModel: review.requestedModel,
+    reviewPolicyVersion: review.reviewPolicyVersion,
+    providerResponseId: review.providerResponseId,
+    reviewedAt: review.reviewedAt,
+    inputFingerprint: review.inputProvenance?.fingerprint || null,
+    fingerprintAlgorithm: review.inputProvenance?.fingerprintAlgorithm || null
+  } : null;
+  const closed = { ...position, ...(aiReviewFeedback ? { aiReviewFeedback } : {}), status: "CLOSED_PAPER", exitPrice: normalizedPrice, exitValueAud: round2(exitValue), exitCostsAud: exitCost.totalAud, exitCostBreakdown: { ...exitCost }, exitCostAssumptions, proceedsAud: proceeds, profitLossAud: pnl, closedAt, exitType };
   const positions = portfolio.positions.slice(); positions[index] = closed;
   return { accepted: true, portfolio: { ...portfolio, paperOnly: true, cashAud: nextCash, positions, closedTrades: [...portfolio.closedTrades, closed] }, trade: closed };
 }
