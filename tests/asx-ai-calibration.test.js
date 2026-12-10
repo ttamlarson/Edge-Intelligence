@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateAsxAiCalibration } from "../asx-ai-calibration.js";
+import { closePaperPosition, createPaperPortfolio } from "../autonomous-engine.js";
 
 function trade(index, probability, outcome, exitType = "AUTOMATED_PAPER_DAILY_BAR_EXIT") {
   const reviewedAt = new Date(Date.UTC(2026, 0, index + 1, 0)).toISOString();
@@ -165,6 +166,13 @@ test("versioned ASX reviews require complete timezone-aware provider provenance 
       fingerprintScope: "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA",
       providerRowsForSymbol: 55
     });
+    row.aiReviewFeedback = {
+      schemaVersion: 1, reviewId: row.aiReview.reviewId, model: row.aiReview.model,
+      requestedModel: row.aiReview.requestedModel, reviewPolicyVersion: row.aiReview.reviewPolicyVersion,
+      providerResponseId: row.aiReview.providerResponseId, reviewedAt: row.aiReview.reviewedAt,
+      inputFingerprint: row.aiReview.inputProvenance.fingerprint,
+      fingerprintAlgorithm: row.aiReview.inputProvenance.fingerprintAlgorithm
+    };
     return row;
   };
   const valid = versioned(10);
