@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateAsxAiCalibration } from "../asx-ai-calibration.js";
+import { closePaperPosition, createPaperPortfolio } from "../autonomous-engine.js";
 
 function trade(index, probability, outcome, exitType = "AUTOMATED_PAPER_DAILY_BAR_EXIT") {
   const reviewedAt = new Date(Date.UTC(2026, 0, index + 1, 0)).toISOString();
@@ -127,6 +128,13 @@ test("AI calibration separates review-policy versions even when the provider mod
       fingerprintScope: "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA",
       providerRowsForSymbol: 55
     });
+    row.aiReviewFeedback = {
+      schemaVersion: 1, reviewId: row.aiReview.reviewId, model: row.aiReview.model,
+      requestedModel: row.aiReview.requestedModel, reviewPolicyVersion: row.aiReview.reviewPolicyVersion,
+      providerResponseId: row.aiReview.providerResponseId, reviewedAt: row.aiReview.reviewedAt,
+      inputFingerprint: row.aiReview.inputProvenance.fingerprint,
+      fingerprintAlgorithm: row.aiReview.inputProvenance.fingerprintAlgorithm
+    };
     return row;
   });
   const result = calculateAsxAiCalibration(rows, {
@@ -158,6 +166,13 @@ test("versioned ASX reviews require complete timezone-aware provider provenance 
       fingerprintScope: "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA",
       providerRowsForSymbol: 55
     });
+    row.aiReviewFeedback = {
+      schemaVersion: 1, reviewId: row.aiReview.reviewId, model: row.aiReview.model,
+      requestedModel: row.aiReview.requestedModel, reviewPolicyVersion: row.aiReview.reviewPolicyVersion,
+      providerResponseId: row.aiReview.providerResponseId, reviewedAt: row.aiReview.reviewedAt,
+      inputFingerprint: row.aiReview.inputProvenance.fingerprint,
+      fingerprintAlgorithm: row.aiReview.inputProvenance.fingerprintAlgorithm
+    };
     return row;
   };
   const valid = versioned(10);
@@ -192,4 +207,60 @@ test("subjective confidence bands remain descriptive and carry wide-sample uncer
  assert.ok(result.confidenceBandDiagnostics[0].observedWinRateInterval95.lower<=result.confidenceBandDiagnostics[0].observedWinRate);
  assert.ok(result.confidenceBandDiagnostics[0].observedWinRateInterval95.upper>=result.confidenceBandDiagnostics[0].observedWinRate);
  assert.equal(result.isCalibrated,false);
+});
+
+
+test("closed ASX paper trade snapshots and verifies its exact AI review feedback link", () => {
+  const row = trade(30, 0.7, true);
+  row.aiReview.reviewPolicyVersion = "ASX_AI_REVIEW_V3";
+  row.aiReview.requestedModel = "test-requested-model";
+  row.aiReview.providerResponseId = "resp_lifecycle_30";
+  row.aiReview.requestStartedAt = row.aiReview.reviewedAt;
+  Object.assign(row.aiReview.inputProvenance, {
+    sourceMetadataVersion: 1,
+    sourceUrl: "https://datacedar.com/markets/australia",
+    retrievedAt: row.aiReview.reviewedAt,
+    exchange: "ASX",
+    timeframe: "1d",
+    adjustment: "raw",
+    dataClass: "historical_market_data_not_realtime",
+    fingerprintScope: "DETERMINISTIC_CANDIDATE_REVIEWED_DAILY_BARS_AND_PROVIDER_METADATA",
+    providerRowsForSymbol: 55
+  });
+  const portfolio = {
+    ...createPaperPortfolio({ capitalAud: 500 }),
+    cashAud: 400,
+    positions: [{
+      id: row.id, symbol: "BHP", shares: 10, entryPrice: 10, stopPrice: 9, targetPrice: 12,
+      debitAud: 100, entryCostsAud: 0, costAssumptions: {
+        commissionRate: 0, minimumCommissionAud: 0, gstRate: 0, slippageBps: 0
+      }, openedAt: row.openedAt, status: "OPEN_PAPER", aiReview: row.aiReview
+    }]
+  };
+  const closed = closePaperPosition(portfolio, row.id, 11, {
+    closedAt: row.closedAt, now: Date.parse(row.closedAt),
+    exitType: "AUTOMATED_PAPER_DAILY_BAR_EXIT"
+  });
+  assert.equal(closed.accepted, true, closed.reason);
+  assert.deepEqual(closed.trade.aiReviewFeedback, {
+    schemaVersion: 1, reviewId: row.aiReview.reviewId, model: row.aiReview.model,
+    requestedModel: row.aiReview.requestedModel, reviewPolicyVersion: row.aiReview.reviewPolicyVersion,
+    providerResponseId: row.aiReview.providerResponseId, reviewedAt: row.aiReview.reviewedAt,
+    inputFingerprint: row.aiReview.inputProvenance.fingerprint,
+    fingerprintAlgorithm: "SHA-256"
+  });
+  const calibrated = calculateAsxAiCalibration([closed.trade], {
+    holdoutFraction: 0.2, minimumReferenceSamples: 1, minimumOutOfSampleSamples: 1
+  });
+  assert.equal(calibrated.totalEligibleTrades, 1);
+  assert.equal(calibrated.invalidReviewCount, 0);
+
+  const tampered = { ...closed.trade, aiReviewFeedback: {
+    ...closed.trade.aiReviewFeedback, inputFingerprint: "f".repeat(64)
+  } };
+  const rejected = calculateAsxAiCalibration([tampered], {
+    holdoutFraction: 0.2, minimumReferenceSamples: 1, minimumOutOfSampleSamples: 1
+  });
+  assert.equal(rejected.totalEligibleTrades, 0);
+  assert.equal(rejected.invalidReviewCount, 1);
 });
