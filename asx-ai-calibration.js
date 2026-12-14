@@ -137,7 +137,6 @@ export function calculateAsxAiCalibration(closedTrades, {
   let manualExitExcludedCount = 0;
   let invalidReviewCount = 0;
   let duplicateReviewCount = 0;
-  const seenReviewIds = new Set();
   const rows = [];
   for (const trade of closedTrades) {
     if (trade?.status !== "CLOSED_PAPER" || !trade.aiReview) continue;
@@ -208,11 +207,6 @@ export function calculateAsxAiCalibration(closedTrades, {
       invalidReviewCount++;
       continue;
     }
-    if (seenReviewIds.has(review.reviewId)) {
-      duplicateReviewCount++;
-      continue;
-    }
-    seenReviewIds.add(review.reviewId);
     rows.push({
       reviewId: review.reviewId,
       model: review.model,
@@ -226,7 +220,21 @@ export function calculateAsxAiCalibration(closedTrades, {
     });
   }
 
-  rows.sort((a, b) => a.closedAt - b.closedAt || a.reviewedAt - b.reviewedAt);
+  // Resolve duplicate review identities only after chronological ordering.
+  // Otherwise newest-first input can let a later duplicate suppress the earliest
+  // valid outcome and silently alter the chronological holdout split.
+  rows.sort((a, b) => a.closedAt - b.closedAt || a.reviewedAt - b.reviewedAt ||
+    a.reviewId.localeCompare(b.reviewId));
+  const seenReviewIds = new Set();
+  const uniqueRows = rows.filter(row => {
+    if (seenReviewIds.has(row.reviewId)) {
+      duplicateReviewCount++;
+      return false;
+    }
+    seenReviewIds.add(row.reviewId);
+    return true;
+  });
+  rows.splice(0, rows.length, ...uniqueRows);
   const modelVersions = [...new Set(rows.map(row => row.model))].sort();
   const reviewPolicyVersions = [...new Set(rows.map(row => row.policyVersion))].sort();
   const modelGroups = [...new Set(rows.map(row => row.model + "\u0000" + row.policyVersion))].sort();

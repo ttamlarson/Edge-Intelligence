@@ -264,3 +264,23 @@ test("closed ASX paper trade snapshots and verifies its exact AI review feedback
   assert.equal(rejected.totalEligibleTrades, 0);
   assert.equal(rejected.invalidReviewCount, 1);
 });
+
+
+test("duplicate review resolution is independent of input order and keeps the earliest chronological outcome", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => trade(i, 0.6, i % 2 === 0));
+  const earliest = rows[2];
+  const laterDuplicate = trade(39, 0.99, false);
+  laterDuplicate.aiReview.reviewId = earliest.aiReview.reviewId;
+  laterDuplicate.aiReview.inputProvenance.fingerprint = earliest.aiReview.inputProvenance.fingerprint;
+
+  const result = calculateAsxAiCalibration([laterDuplicate, ...rows], {
+    holdoutFraction: 0.25, minimumReferenceSamples: 30, minimumOutOfSampleSamples: 5
+  });
+  assert.equal(result.totalEligibleTrades, 40);
+  assert.equal(result.duplicateReviewCount, 1);
+  assert.equal(result.referenceSampleCount, 30);
+  assert.equal(result.outOfSampleSampleCount, 10);
+  assert.equal(result.referenceWindow.firstClosedAt, rows[0].closedAt);
+  assert.equal(result.outOfSampleWindow.firstClosedAt, rows[30].closedAt);
+  assert.equal(result.outOfSample.baselineProbability, 0.5);
+});
